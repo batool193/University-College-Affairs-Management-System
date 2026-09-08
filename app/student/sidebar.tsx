@@ -9,14 +9,12 @@ import {
   ClipboardList,
   Calendar,
   FileText,
-  FolderKanban,
 } from "lucide-react";
-import Link from "next/link";
+import { SidebarItem } from "@/components/shared/sidebar-item";
 
 export default function SidebarContent() {
   return (
-    <nav className="flex flex-col gap-4 text-lg text-right">
-
+    <nav className="flex flex-col gap-1 text-right">
       <SidebarItem icon={<Home size={20} />} label="الصفحة الرئيسية" href="/student/dashboard" />
       <SidebarItem icon={<BookOpen size={20} />} label="المواد" href="/student/dashboard/courses" />
       <SidebarItem icon={<GraduationCap size={20} />} label="العلامات" href="/student/dashboard/grades" />
@@ -24,30 +22,8 @@ export default function SidebarContent() {
       <SidebarItem icon={<FileText size={20} />} label="الطلبات" href="/student/dashboard/requests" />
       <SidebarItem icon={<ClipboardList size={20} />} label="الوظائف" href="/student/dashboard/assignments" />
       <SidebarItem icon={<Calendar size={20} />} label="الجدول" href="/student/dashboard/schedule" />
-      <SidebarItem icon={<FolderKanban size={20} />} label="المشاريع" href="/student/dashboard/projects" />
 
-
-      <Separator className="my-2" />
+      <Separator className="my-2 bg-brand-beige/20" />
     </nav>
-  );
-}
-
-function SidebarItem({
-  icon,
-  label,
-  href,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  href: string;
-}) {
-  return (
-    <Link
-      href={href}
-      className="flex flex-row-reverse items-center gap-2 text-gray-700 hover:text-blue-600 transition"
-    >
-      {icon}
-      {label}
-    </Link>
   );
 }

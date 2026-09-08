@@ -2,6 +2,14 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PageHeader } from "@/components/shared/page-header";
+import { DashboardCardLink } from "@/components/shared/dashboard-card-link";
+import { authClient } from "@/lib/auth-client";
+import type { AuthUser } from "@/lib/auth-client";
+import { getAcademicYearLabel, getSpecializationLabel } from "@/lib/academic";
 
 type RequestStatus = "new" | "in_progress" | "approved" | "rejected";
 
@@ -45,6 +53,9 @@ const STATUS_COLOR: Record<RequestStatus, string> = {
 };
 
 export default function SupervisorDashboardPage() {
+  const { data: session, isPending } = authClient.useSession();
+  const user = session?.user as AuthUser | undefined;
+
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -55,112 +66,118 @@ export default function SupervisorDashboardPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  if (loading) {
-    return <div dir="rtl" className="p-6 text-gray-500">جاري التحميل...</div>;
-  }
-
   const stats = data?.stats ?? { newRequests: 0, inProgressRequests: 0, approvedRequests: 0, rejectedRequests: 0 };
   const latestRequests = data?.latestRequests ?? [];
   const latestAnnouncement = data?.latestAnnouncement ?? null;
 
   return (
     <div dir="rtl" className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-blue-900 mb-1">لوحة تحكم المشرف</h1>
-        <p className="text-gray-600">أهلاً بك في منصتك.</p>
-      </div>
+      <PageHeader
+        title="لوحة تحكم المشرف"
+        loading={isPending}
+        description={`مرحباً${user?.name ? ` ${user.name}` : ""}، أهلاً بك في منصتك`}
+        actions={
+          !isPending && user?.academicYear ? (
+            <Badge className="bg-blue-100 text-blue-800 border border-blue-200 text-sm px-3 py-1">
+              نطاق الإشراف: {getAcademicYearLabel(user.academicYear)}
+              {user.specialization ? ` — ${getSpecializationLabel(user.specialization)}` : ""}
+            </Badge>
+          ) : undefined
+        }
+      />
+      {!isPending && !user?.academicYear && (
+        <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2">
+          لم يتم تحديد نطاق إشراف (سنة دراسية) لحسابك بعد، يرجى التواصل مع إدارة الكلية.
+        </p>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white border rounded-lg shadow p-4">
-          <p className="text-sm text-gray-500 mb-1">الطلبات الجديدة</p>
-          <p className="text-2xl font-bold text-blue-700">{stats.newRequests}</p>
-        </div>
-        <div className="bg-white border rounded-lg shadow p-4">
-          <p className="text-sm text-gray-500 mb-1">قيد المعالجة</p>
-          <p className="text-2xl font-bold text-yellow-600">{stats.inProgressRequests}</p>
-        </div>
-        <div className="bg-white border rounded-lg shadow p-4">
-          <p className="text-sm text-gray-500 mb-1">الطلبات المقبولة</p>
-          <p className="text-2xl font-bold text-green-700">{stats.approvedRequests}</p>
-        </div>
-        <div className="bg-white border rounded-lg shadow p-4">
-          <p className="text-sm text-gray-500 mb-1">الطلبات المرفوضة</p>
-          <p className="text-2xl font-bold text-red-700">{stats.rejectedRequests}</p>
-        </div>
+        <DashboardCardLink href="/supervisor/dashboard/requests" title="الطلبات الجديدة" titleClassName="text-sm text-gray-500 font-normal">
+          {loading ? <Skeleton className="h-7 w-12 mr-auto" /> : <p className="text-2xl font-bold text-blue-700">{stats.newRequests}</p>}
+        </DashboardCardLink>
+        <DashboardCardLink href="/supervisor/dashboard/requests" title="قيد المعالجة" titleClassName="text-sm text-gray-500 font-normal">
+          {loading ? <Skeleton className="h-7 w-12 mr-auto" /> : <p className="text-2xl font-bold text-yellow-600">{stats.inProgressRequests}</p>}
+        </DashboardCardLink>
+        <DashboardCardLink href="/supervisor/dashboard/requests" title="الطلبات المقبولة" titleClassName="text-sm text-gray-500 font-normal">
+          {loading ? <Skeleton className="h-7 w-12 mr-auto" /> : <p className="text-2xl font-bold text-green-700">{stats.approvedRequests}</p>}
+        </DashboardCardLink>
+        <DashboardCardLink href="/supervisor/dashboard/requests" title="الطلبات المرفوضة" titleClassName="text-sm text-gray-500 font-normal">
+          {loading ? <Skeleton className="h-7 w-12 mr-auto" /> : <p className="text-2xl font-bold text-red-700">{stats.rejectedRequests}</p>}
+        </DashboardCardLink>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white border rounded-lg shadow p-5 h-fit">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold text-blue-900">آخر الطلبات الواردة</h2>
-            <Link href="/supervisor/dashboard/requests" className="text-sm text-blue-600 hover:underline">
+        <Card className="lg:col-span-2 shadow-sm h-fit">
+          <CardHeader className="flex flex-row-reverse items-center justify-between">
+            <CardTitle>آخر الطلبات الواردة</CardTitle>
+            <Link href="/supervisor/dashboard/requests" className="text-sm text-blue-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 rounded">
               عرض كل الطلبات
             </Link>
-          </div>
-
-          {latestRequests.length === 0 ? (
-            <p className="text-gray-500 text-sm">لا توجد طلبات حديثة حالياً.</p>
-          ) : (
-            <div className="space-y-3">
-              {latestRequests.map((req) => (
-                <div
-                  key={req.id}
-                  className="border rounded-lg p-3 flex flex-col md:flex-row md:items-center md:justify-between gap-2"
-                >
-                  <div>
-                    <p className="font-medium text-gray-800">{req.studentName ?? "—"}</p>
-                    <p className="text-sm text-gray-500">{req.type}</p>
-                    <p className="text-xs text-gray-400 mt-1">
-                      بتاريخ: {req.createdAt ? new Date(req.createdAt).toLocaleDateString("ar-SY") : "—"}
-                    </p>
+          </CardHeader>
+          <CardContent>
+            {loading ? (
+              <Skeleton className="h-24 w-full" />
+            ) : latestRequests.length === 0 ? (
+              <p className="text-gray-500 text-sm">لا توجد طلبات حديثة حالياً.</p>
+            ) : (
+              <div className="space-y-3">
+                {latestRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="border rounded-lg p-3 flex flex-col md:flex-row md:items-center md:justify-between gap-2"
+                  >
+                    <div className="text-right">
+                      <p className="font-medium text-gray-800">{req.studentName ?? "—"}</p>
+                      <p className="text-sm text-gray-500">{req.type}</p>
+                      <p className="text-xs text-gray-400 mt-1">
+                        بتاريخ: {req.createdAt ? new Date(req.createdAt).toLocaleDateString("ar-SY") : "—"}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className={`text-xs px-2 py-1 rounded-full ${STATUS_COLOR[req.status]}`}>
+                        {STATUS_LABEL[req.status]}
+                      </span>
+                      <Link
+                        href={`/supervisor/dashboard/requests/${req.id}`}
+                        className="text-sm text-blue-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 rounded"
+                      >
+                        عرض الطلب
+                      </Link>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <span className={`text-xs px-2 py-1 rounded-full ${STATUS_COLOR[req.status]}`}>
-                      {STATUS_LABEL[req.status]}
-                    </span>
-                    <Link
-                      href={`/supervisor/dashboard/requests/${req.id}`}
-                      className="text-sm text-blue-600 hover:underline"
-                    >
-                      عرض الطلب
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
         <div className="space-y-4">
-          <div className="bg-white border rounded-lg shadow p-5">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-lg font-semibold text-blue-900">آخر إعلان</h2>
-              <Link href="/supervisor/dashboard/announcements" className="text-sm text-blue-600 hover:underline">
+          <Card className="shadow-sm">
+            <CardHeader className="flex flex-row-reverse items-center justify-between">
+              <CardTitle>آخر إعلان</CardTitle>
+              <Link href="/supervisor/dashboard/announcements" className="text-sm text-blue-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 rounded">
                 عرض كل الإعلانات
               </Link>
-            </div>
-            {latestAnnouncement ? (
-              <>
-                <p className="font-medium text-gray-800 mb-1">{latestAnnouncement.title}</p>
-                <p className="text-xs text-gray-500">
-                  بتاريخ: {latestAnnouncement.createdAt ? new Date(latestAnnouncement.createdAt).toLocaleDateString("ar-SY") : "—"}
-                </p>
-              </>
-            ) : (
-              <p className="text-gray-500 text-sm">لا يوجد أي إعلان منشور حتى الآن.</p>
-            )}
-          </div>
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <Skeleton className="h-10 w-full" />
+              ) : latestAnnouncement ? (
+                <>
+                  <p className="font-medium text-gray-800 mb-1">{latestAnnouncement.title}</p>
+                  <p className="text-xs text-gray-500">
+                    بتاريخ: {latestAnnouncement.createdAt ? new Date(latestAnnouncement.createdAt).toLocaleDateString("ar-SY") : "—"}
+                  </p>
+                </>
+              ) : (
+                <p className="text-gray-500 text-sm">لا يوجد أي إعلان منشور حتى الآن.</p>
+              )}
+            </CardContent>
+          </Card>
 
-          <div className="bg-white border rounded-lg shadow p-5">
-            <h2 className="text-lg font-semibold text-blue-900 mb-3">الجدول الدراسي الفصلي</h2>
-            <p className="text-sm text-gray-600 mb-3">عرض الجدول الدراسي للقسم.</p>
-            <Link
-              href="/supervisor/dashboard/schedule/view"
-              className="block text-center bg-blue-600 text-white px-3 py-2 rounded hover:bg-blue-700 transition text-sm"
-            >
-              عرض الجدول
-            </Link>
-          </div>
+          <DashboardCardLink href="/supervisor/dashboard/schedule" title="الجدول الدراسي الفصلي">
+            <p className="text-sm text-gray-600">عرض الجدول الدراسي للقسم.</p>
+          </DashboardCardLink>
         </div>
       </div>
     </div>

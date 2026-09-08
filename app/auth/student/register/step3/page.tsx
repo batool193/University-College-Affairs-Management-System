@@ -3,6 +3,9 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { AuthCard } from "@/components/auth/auth-card";
+import { StepIndicator } from "@/components/auth/step-indicator";
+import { PasswordInput } from "@/components/auth/password-input";
 import { authClient } from "@/lib/auth-client";
 
 export default function StudentRegisterStep3() {
@@ -34,7 +37,7 @@ export default function StudentRegisterStep3() {
     }
 
     let step1Data: { name: string; email: string; studentId: string };
-    let step2Data: { year: string; major: string; classSection: string };
+    let step2Data: { year: string; classSection: string; specialization: string };
 
     try {
       step1Data = JSON.parse(sessionStorage.getItem("student_register_step1")!);
@@ -46,88 +49,79 @@ export default function StudentRegisterStep3() {
 
     setLoading(true);
 
-    const { data, error: authError } = await authClient.signUp.email({
-      email: step1Data.email,
-      password,
-      name: step1Data.name,
-      studentId: step1Data.studentId,
-      academicYear: step2Data.year,
-      major: step2Data.major,
-      classSection: step2Data.classSection,
-    } as Parameters<typeof authClient.signUp.email>[0]);
+    try {
+      const res = await fetch("/api/auth/student/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: step1Data.email,
+          password,
+          name: step1Data.name,
+          studentId: step1Data.studentId,
+          academicYear: step2Data.year,
+          classSection: step2Data.classSection,
+          specialization: step2Data.specialization || "",
+        }),
+      });
+      const data = await res.json();
 
-    if (authError || !data) {
-      const msg =
-        (authError as { message?: string } | null)?.message ?? "";
-      if (msg.toLowerCase().includes("email")) {
-        setError("البريد الإلكتروني مسجل بالفعل");
-      } else {
-        setError("حدث خطأ أثناء إنشاء الحساب، يرجى المحاولة مجدداً");
+      if (!res.ok) {
+        setError(data.error ?? "حدث خطأ أثناء إنشاء الحساب، يرجى المحاولة مجدداً");
+        setLoading(false);
+        return;
       }
-      setLoading(false);
-      return;
-    }
 
-    sessionStorage.removeItem("student_register_step1");
-    sessionStorage.removeItem("student_register_step2");
-    router.push("/auth/student/register/success");
+      sessionStorage.removeItem("student_register_step1");
+      sessionStorage.removeItem("student_register_step2");
+
+      // The register request above set the session cookie directly via
+      // Response headers (not through authClient), so authClient's own
+      // in-memory session store still thinks the visitor is signed out.
+      // Without this, /student/dashboard/* would render with no user until
+      // a full page reload forces a fresh fetch. Pulling the session here
+      // (bypassing its cookie cache, since it was just written and a
+      // request-scoped cache read could still race the write) syncs the
+      // store immediately, exactly like authClient.signIn.email() does on
+      // the login page — so the very next client-side navigation already
+      // has a populated session.
+      await authClient.getSession({ query: { disableCookieCache: true } });
+
+      router.push("/auth/student/register/success");
+      router.refresh();
+    } catch {
+      setError("حدث خطأ أثناء إنشاء الحساب، يرجى المحاولة مجدداً");
+      setLoading(false);
+    }
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-gradient-to-b from-blue-50 to-blue-100 px-4">
-      <div className="bg-white shadow-lg rounded-2xl p-8 w-full max-w-md text-center">
-        <div className="flex justify-center gap-2 mb-6">
-          <span className="w-8 h-8 rounded-full bg-blue-200 text-blue-700 text-sm font-bold flex items-center justify-center">1</span>
-          <span className="w-8 h-8 rounded-full bg-blue-200 text-blue-700 text-sm font-bold flex items-center justify-center">2</span>
-          <span className="w-8 h-8 rounded-full bg-blue-600 text-white text-sm font-bold flex items-center justify-center">3</span>
-        </div>
+    <AuthCard title="إنشاء كلمة المرور">
+      <StepIndicator current={3} />
 
-        <h1 className="text-2xl font-bold text-blue-900 mb-6">
-          إنشاء كلمة المرور
-        </h1>
+      <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+        <PasswordInput value={password} onChange={setPassword} placeholder="كلمة المرور (8 أحرف على الأقل)" required />
+        <PasswordInput value={confirm} onChange={setConfirm} placeholder="تأكيد كلمة المرور" required />
 
-        <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-          <input
-            type="password"
-            placeholder="كلمة المرور (8 أحرف على الأقل)"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            dir="rtl"
-            className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400"
-          />
+        {error && (
+          <p role="alert" className="text-red-600 text-sm bg-red-50 border border-red-200 rounded-lg px-4 py-2">
+            {error}
+          </p>
+        )}
 
-          <input
-            type="password"
-            placeholder="تأكيد كلمة المرور"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            required
-            dir="rtl"
-            className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400"
-          />
+        <button
+          type="submit"
+          disabled={loading}
+          className="bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white py-2 rounded-lg block mt-4 font-semibold transition"
+        >
+          {loading ? "جارٍ إنشاء الحساب..." : "إنشاء الحساب"}
+        </button>
+      </form>
 
-          {error && (
-            <p className="text-red-600 text-sm bg-red-50 border border-red-200 rounded-lg px-4 py-2">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white py-2 rounded-lg block mt-4 font-semibold transition"
-          >
-            {loading ? "جارٍ إنشاء الحساب..." : "إنشاء الحساب"}
-          </button>
-        </form>
-
-        <p className="mt-4 text-gray-600">
-          <Link href="/auth/student/register/step2" className="text-blue-700 font-semibold">
-            → العودة للخطوة السابقة
-          </Link>
-        </p>
-      </div>
-    </main>
+      <p className="mt-4 text-gray-600">
+        <Link href="/auth/student/register/step2" className="text-blue-700 font-semibold hover:underline">
+          → العودة للخطوة السابقة
+        </Link>
+      </p>
+    </AuthCard>
   );
 }

@@ -26,7 +26,7 @@ export default function NotificationsPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user?.id) return;
     fetch("/api/student/notifications")
       .then((r) => r.json())
       .then((d) => setNotifications(d.notifications ?? []))

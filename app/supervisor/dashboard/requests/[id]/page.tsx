@@ -9,24 +9,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-
-type RequestStatus = "new" | "in_progress" | "approved" | "rejected";
+import { toast } from "@/hooks/use-toast";
+import { getRequestStatusLabel, type RequestStatus } from "@/lib/requests";
 
 type RequestData = {
   id: string;
   studentName: string | null;
   type: string;
+  typeLabel: string;
   status: RequestStatus;
   createdAt: string | null;
   responseMessage: string | null;
   fields: Record<string, unknown>;
-};
-
-const STATUS_LABEL: Record<RequestStatus, string> = {
-  new: "جديد",
-  in_progress: "قيد المعالجة",
-  approved: "مقبول",
-  rejected: "مرفوض",
+  history: { id: string; status: string; note: string | null; createdAt: string | null }[];
 };
 
 const STATUS_COLOR: Record<RequestStatus, string> = {
@@ -35,6 +30,11 @@ const STATUS_COLOR: Record<RequestStatus, string> = {
   approved: "bg-green-100 text-green-800",
   rejected: "bg-red-100 text-red-800",
 };
+
+function formatDateTime(iso: string | null) {
+  if (!iso) return "";
+  return new Date(iso).toLocaleString("ar-SY", { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
 
 export default function RequestDetailsPage() {
   const { id } = useParams<{ id: string }>();
@@ -59,18 +59,23 @@ export default function RequestDetailsPage() {
   }, [id, router]);
 
   const handleAction = async () => {
-    if (!notificationText.trim()) { setError("الرجاء كتابة نص الإشعار"); return; }
+    const statusMap = { accept: "approved", reject: "rejected", pending: "in_progress" } as const;
+    const status = statusMap[actionType!];
+    if (status === "rejected" && !notificationText.trim()) {
+      setError("يجب إدخال سبب الرفض");
+      return;
+    }
     setSubmitting(true);
     setError("");
     try {
-      const statusMap = { accept: "approved", reject: "rejected", pending: "in_progress" } as const;
-      const status = statusMap[actionType!];
       const res = await fetch(`/api/supervisor/requests/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status, notificationText: notificationText.trim() }),
       });
-      if (!res.ok) { setError("حدث خطأ أثناء التحديث"); return; }
+      const data = await res.json();
+      if (!res.ok) { setError(data.error ?? "حدث خطأ أثناء التحديث"); return; }
+      toast({ title: "تم تحديث حالة الطلب بنجاح", variant: "success" });
       setNotificationText("");
       setActionType(null);
       router.push("/supervisor/dashboard/requests");
@@ -90,13 +95,11 @@ export default function RequestDetailsPage() {
         <div className="flex justify-between items-start">
           <div className="space-y-1">
             <h2 className="text-lg font-semibold text-blue-900">{req.studentName ?? "—"}</h2>
-            <p className="text-gray-700 text-sm">{req.type}</p>
-            <p className="text-gray-500 text-xs">
-              تاريخ التقديم: {req.createdAt ? new Date(req.createdAt).toLocaleDateString("ar-SY") : "—"}
-            </p>
+            <p className="text-gray-700 text-sm">{req.typeLabel}</p>
+            <p className="text-gray-500 text-xs">تاريخ التقديم: {formatDateTime(req.createdAt)}</p>
           </div>
           <span className={`px-3 py-1 rounded-full text-xs ${STATUS_COLOR[req.status]}`}>
-            {STATUS_LABEL[req.status]}
+            {getRequestStatusLabel(req.status)}
           </span>
         </div>
 
@@ -108,6 +111,20 @@ export default function RequestDetailsPage() {
             <p>{req.responseMessage}</p>
           </div>
         )}
+
+        <div>
+          <h3 className="font-semibold mb-2 text-sm">سجل الحالة</h3>
+          <ol className="space-y-2 border-r-2 border-gray-200 pr-3 text-sm">
+            {req.history.map((h) => (
+              <li key={h.id} className="text-gray-700">
+                <span className="font-medium">{getRequestStatusLabel(h.status)}</span>
+                {" — "}
+                <span className="text-gray-500">{formatDateTime(h.createdAt)}</span>
+                {h.note && <div className="text-gray-600 mt-0.5">{h.note}</div>}
+              </li>
+            ))}
+          </ol>
+        </div>
 
         <div className="mt-6 border-t pt-4">
           <h3 className="text-lg font-semibold text-blue-900 mb-3">معالجة الطلب</h3>
@@ -137,7 +154,9 @@ export default function RequestDetailsPage() {
       <Dialog open={!!actionType} onOpenChange={() => { setActionType(null); setError(""); setNotificationText(""); }}>
         <DialogContent dir="rtl" className="space-y-4">
           <DialogHeader>
-            <DialogTitle className="text-lg font-bold mt-6">كتابة إشعار للطالب</DialogTitle>
+            <DialogTitle className="text-lg font-bold mt-6">
+              {actionType === "reject" ? "سبب الرفض (مطلوب)" : "كتابة إشعار للطالب"}
+            </DialogTitle>
           </DialogHeader>
 
           {error && <p className="text-red-600 text-sm">{error}</p>}

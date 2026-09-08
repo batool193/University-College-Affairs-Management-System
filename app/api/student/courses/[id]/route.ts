@@ -10,8 +10,8 @@ import {
   courseMaterial,
   courseReference,
 } from "@/lib/db/schema";
-import { eq, and } from "drizzle-orm";
-import { CURRENT_SEMESTER } from "@/lib/constants";
+import { eq } from "drizzle-orm";
+import { getMatchingCourseIdsForStudent } from "@/lib/audience";
 
 function serializeDate(val: Date | number | null | undefined): string | null {
   if (!val) return null;
@@ -30,6 +30,15 @@ export async function GET(
   const u = session.user as User;
   const { id } = await params;
 
+  const courseIds = await getMatchingCourseIdsForStudent({
+    academicYear: u.academicYear,
+    classSection: u.classSection,
+    specialization: u.specialization,
+  });
+  if (!courseIds.includes(id)) {
+    return NextResponse.json({ error: "Course not found" }, { status: 404 });
+  }
+
   const [courseRow] = await db
     .select({
       id: course.id,
@@ -39,33 +48,17 @@ export async function GET(
     })
     .from(course)
     .leftJoin(userTable, eq(course.teacherId, userTable.id))
-    .where(
-      and(
-        eq(course.id, id),
-        eq(course.academicYear, u.academicYear ?? ""),
-        eq(course.classSection, u.classSection ?? ""),
-        eq(course.semester, CURRENT_SEMESTER)
-      )
-    );
+    .where(eq(course.id, id));
 
   if (!courseRow) {
     return NextResponse.json({ error: "Course not found" }, { status: 404 });
   }
 
-  const lectures = await db
-    .select()
-    .from(lecture)
-    .where(eq(lecture.courseId, id));
-
-  const materials = await db
-    .select()
-    .from(courseMaterial)
-    .where(eq(courseMaterial.courseId, id));
-
-  const references = await db
-    .select()
-    .from(courseReference)
-    .where(eq(courseReference.courseId, id));
+  const [lectures, materials, references] = await Promise.all([
+    db.select().from(lecture).where(eq(lecture.courseId, id)),
+    db.select().from(courseMaterial).where(eq(courseMaterial.courseId, id)),
+    db.select().from(courseReference).where(eq(courseReference.courseId, id)),
+  ]);
 
   return NextResponse.json({
     course: courseRow,

@@ -39,6 +39,7 @@ export default function NewAssignmentPage() {
       if (file) {
         const fd = new FormData();
         fd.append("file", file);
+        fd.append("category", "assignment_prompt");
         const uploadRes = await fetch("/api/upload", { method: "POST", body: fd });
         if (!uploadRes.ok) { setError("فشل رفع الملف"); return; }
         const uploadData = await uploadRes.json();

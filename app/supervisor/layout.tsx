@@ -1,12 +1,11 @@
-// Server component — route segment config is respected here.
-export const dynamic = "force-dynamic";
-
+import { requireRole } from "@/lib/require-role";
 import SupervisorLayoutClient from "./layout-client";
 
-export default function SupervisorLayout({
+export default async function SupervisorLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  return <SupervisorLayoutClient>{children}</SupervisorLayoutClient>;
+  const user = await requireRole("supervisor");
+  return <SupervisorLayoutClient user={user}>{children}</SupervisorLayoutClient>;
 }

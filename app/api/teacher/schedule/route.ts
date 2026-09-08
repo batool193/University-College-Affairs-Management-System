@@ -4,9 +4,9 @@ import { auth } from "@/lib/auth";
 import type { User } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { scheduleEntry, course } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 
-import { DAY_ORDER, normalizeDayOfWeek, getArabicDayLabel } from "@/lib/constants";
+import { CURRENT_SEMESTER, DAY_ORDER, normalizeDayOfWeek, getArabicDayLabel } from "@/lib/constants";
 
 export async function GET() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -29,7 +29,7 @@ export async function GET() {
     })
     .from(scheduleEntry)
     .leftJoin(course, eq(scheduleEntry.courseId, course.id))
-    .where(eq(scheduleEntry.teacherId, u.id));
+    .where(and(eq(scheduleEntry.teacherId, u.id), eq(scheduleEntry.semester, CURRENT_SEMESTER)));
 
   entries.sort((a, b) => {
     const dayDiff =
@@ -39,7 +39,7 @@ export async function GET() {
   });
 
   return NextResponse.json({
-    schedule: entries.map((e) => ({
+    entries: entries.map((e) => ({
       ...e,
       dayOfWeek: normalizeDayOfWeek(e.dayOfWeek),
       dayName: getArabicDayLabel(e.dayOfWeek),

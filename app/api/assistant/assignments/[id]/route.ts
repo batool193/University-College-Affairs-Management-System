@@ -5,6 +5,7 @@ import type { User } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { assignment, assignmentSubmission, course, courseAssistant, user as userTable } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
+import { claimUpload } from "@/lib/uploads-service";
 
 function serializeDate(val: Date | number | null | undefined): string | null {
   if (!val) return null;
@@ -86,10 +87,25 @@ export async function PUT(
   if (!link) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { title, description, courseId, dueDate, fileUrl } = await req.json();
+
+  // A client-supplied courseId must still be one this assistant is actually
+  // assigned to — otherwise the assignment could be silently moved onto a
+  // course the assistant has no relationship with.
+  const targetCourseId = courseId || a.courseId;
+  if (targetCourseId !== a.courseId) {
+    const [targetLink] = await db.select({ id: courseAssistant.id }).from(courseAssistant).where(and(eq(courseAssistant.courseId, targetCourseId), eq(courseAssistant.assistantId, u.id)));
+    if (!targetLink) return NextResponse.json({ error: "المادة المحددة غير صالحة" }, { status: 403 });
+  }
+
+  if (fileUrl) {
+    const owns = await claimUpload(u.id, fileUrl, "assignment_prompt");
+    if (!owns) return NextResponse.json({ error: "الملف المرفق غير صالح" }, { status: 403 });
+  }
+
   await db.update(assignment).set({
     title,
     description: description || null,
-    courseId,
+    courseId: targetCourseId,
     dueDate: dueDate ? new Date(dueDate) : null,
     fileUrl: fileUrl || null,
     updatedAt: new Date(),

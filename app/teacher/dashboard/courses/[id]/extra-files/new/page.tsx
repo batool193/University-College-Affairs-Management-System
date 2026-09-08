@@ -22,6 +22,7 @@ export default function NewExtraFilePage() {
     try {
       const fd = new FormData();
       fd.append("file", file);
+      fd.append("category", "material");
       const uploadRes = await fetch("/api/upload", { method: "POST", body: fd });
       if (!uploadRes.ok) { setError("فشل رفع الملف"); return; }
       const { url } = await uploadRes.json();

@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { course, courseMaterial } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { randomUUID } from "crypto";
+import { claimUpload } from "@/lib/uploads-service";
 
 export async function POST(
   req: Request,
@@ -26,6 +27,9 @@ export async function POST(
 
   const { title, fileUrl } = await req.json();
   if (!title || !fileUrl) return NextResponse.json({ error: "Missing fields" }, { status: 400 });
+
+  const owns = await claimUpload(u.id, fileUrl, "material");
+  if (!owns) return NextResponse.json({ error: "الملف المرفق غير صالح" }, { status: 403 });
 
   const now = new Date();
   const id = randomUUID();

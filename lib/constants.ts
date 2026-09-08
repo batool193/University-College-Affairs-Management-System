@@ -1,4 +1,6 @@
-export const CURRENT_SEMESTER = "1";
+import type { Semester } from "@/lib/academic";
+
+export const CURRENT_SEMESTER: Semester = "1";
 
 export const DAYS_OF_WEEK = [
   "sunday",

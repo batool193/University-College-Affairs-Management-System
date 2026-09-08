@@ -2,11 +2,20 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  ACADEMIC_YEAR_OPTIONS,
+  CLASS_SECTION_OPTIONS,
+  SEMESTER_OPTIONS,
+  SPECIALIZATION_OPTIONS,
+  requiresSpecialization,
+} from "@/lib/academic";
 
 export default function NewCoursePage() {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [academicYear, setAcademicYear] = useState("");
+  const specializationApplies = requiresSpecialization(academicYear);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -17,6 +26,7 @@ export default function NewCoursePage() {
       academicYear: form.get("academicYear") as string,
       classSection: form.get("classSection") as string,
       semester: form.get("semester") as string,
+      specialization: specializationApplies ? (form.get("specialization") as string) : "",
     };
 
     setSubmitting(true);
@@ -56,12 +66,17 @@ export default function NewCoursePage() {
 
           <div>
             <label className="block mb-1 font-medium">السنة الدراسية *</label>
-            <select name="academicYear" required className="w-full border rounded px-3 py-2 bg-white">
+            <select
+              name="academicYear"
+              required
+              value={academicYear}
+              onChange={(e) => setAcademicYear(e.target.value)}
+              className="w-full border rounded px-3 py-2 bg-white"
+            >
               <option value="">اختر السنة</option>
-              <option value="السنة الأولى">السنة الأولى</option>
-              <option value="السنة الثانية">السنة الثانية</option>
-              <option value="السنة الثالثة">السنة الثالثة</option>
-              <option value="السنة الرابعة">السنة الرابعة</option>
+              {ACADEMIC_YEAR_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
             </select>
           </div>
 
@@ -69,18 +84,31 @@ export default function NewCoursePage() {
             <label className="block mb-1 font-medium">الشعبة (اختياري)</label>
             <select name="classSection" className="w-full border rounded px-3 py-2 bg-white">
               <option value="">اختر الشعبة</option>
-              <option value="A">A</option>
-              <option value="B">B</option>
-              <option value="C">C</option>
+              {CLASS_SECTION_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
             </select>
           </div>
+
+          {specializationApplies && (
+            <div>
+              <label className="block mb-1 font-medium">التخصص *</label>
+              <select name="specialization" required className="w-full border rounded px-3 py-2 bg-white">
+                <option value="">اختر التخصص</option>
+                {SPECIALIZATION_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div>
             <label className="block mb-1 font-medium">الفصل الدراسي *</label>
             <select name="semester" required className="w-full border rounded px-3 py-2 bg-white">
               <option value="">اختر الفصل</option>
-              <option value="1">الفصل الأول</option>
-              <option value="2">الفصل الثاني</option>
+              {SEMESTER_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
             </select>
           </div>
 

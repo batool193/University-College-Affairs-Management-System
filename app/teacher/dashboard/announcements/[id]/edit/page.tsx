@@ -1,11 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import type { AuthUser } from "@/lib/auth-client";
+import {
+  getAcademicYearLabel,
+  getClassSectionLabel,
+  getSemesterLabel,
+  getSpecializationLabel,
+} from "@/lib/academic";
+import { toast } from "@/hooks/use-toast";
 
-type Course = { id: string; name: string };
+type Course = {
+  id: string;
+  name: string;
+  academicYear: string;
+  classSection: string | null;
+  semester: string;
+  specialization: string | null;
+};
+
+function describeCourseAudience(c: Course): string {
+  const parts = [getAcademicYearLabel(c.academicYear)];
+  if (c.specialization) parts.push(getSpecializationLabel(c.specialization));
+  if (c.classSection) parts.push(`الشعبة ${getClassSectionLabel(c.classSection)}`);
+  parts.push(getSemesterLabel(c.semester));
+  return `طلاب مادة "${c.name}" (${parts.join("، ")})`;
+}
 
 export default function EditAnnouncementPage() {
   const { id } = useParams<{ id: string }>();
@@ -15,11 +37,7 @@ export default function EditAnnouncementPage() {
 
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
-  const [targetType, setTargetType] = useState("all");
-  const [targetYear, setTargetYear] = useState("");
-  const [targetSection, setTargetSection] = useState("");
-  const [targetCourseId, setTargetCourseId] = useState("");
-  const [targetSemester, setTargetSemester] = useState("");
+  const [courseId, setCourseId] = useState("");
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -35,18 +53,17 @@ export default function EditAnnouncementPage() {
       if (a) {
         setTitle(a.title);
         setContent(a.content);
-        setTargetType(a.targetType ?? "all");
-        setTargetYear(a.targetYear ?? "");
-        setTargetSection(a.targetSection ?? "");
-        setTargetCourseId(a.targetCourseId ?? "");
-        setTargetSemester(a.targetSemester ?? "");
+        setCourseId(a.targetCourseId ?? "");
       }
       setCourses(coursesData.courses ?? []);
     }).finally(() => setLoading(false));
   }, [id, user]);
 
+  const selectedCourse = useMemo(() => courses.find((c) => c.id === courseId) ?? null, [courses, courseId]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setSubmitting(true);
     setError("");
     try {
@@ -56,14 +73,17 @@ export default function EditAnnouncementPage() {
         body: JSON.stringify({
           title,
           content,
-          targetType,
-          targetYear: targetType === "year" ? targetYear : null,
-          targetSection: targetType === "section" ? targetSection : null,
-          targetCourseId: targetType === "course" ? targetCourseId : null,
-          targetSemester: targetType === "semester" ? targetSemester : null,
+          targetType: "course",
+          targetCourseId: courseId,
         }),
       });
-      if (!res.ok) { setError("حدث خطأ أثناء التعديل"); return; }
+      const data = await res.json();
+      if (!res.ok) { setError(data.error ?? "حدث خطأ أثناء التعديل"); return; }
+      toast({
+        title: "تم حفظ التعديلات",
+        description: data.newlyNotified > 0 ? `تم إشعار ${data.newlyNotified} طالب جديد.` : "لا يوجد طلاب جدد لإشعارهم.",
+        variant: "success",
+      });
       router.push("/teacher/dashboard/announcements");
     } finally {
       setSubmitting(false);
@@ -91,55 +111,17 @@ export default function EditAnnouncementPage() {
           </div>
 
           <div>
-            <label className="block mb-1 font-medium">الجمهور المستهدف</label>
-            <select value={targetType} onChange={(e) => setTargetType(e.target.value)} className="w-full border rounded px-3 py-2 bg-white">
-              <option value="all">الكل</option>
-              <option value="course">مادة محددة</option>
-              <option value="year">سنة دراسية</option>
-              <option value="section">شعبة محددة</option>
-              <option value="semester">فصل دراسي</option>
+            <label className="block mb-1 font-medium">المادة *</label>
+            <select value={courseId} onChange={(e) => setCourseId(e.target.value)} required className="w-full border rounded px-3 py-2 bg-white">
+              <option value="">اختر مادة</option>
+              {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
 
-          {targetType === "course" && (
-            <div>
-              <label className="block mb-1 font-medium">اختر المادة</label>
-              <select value={targetCourseId} onChange={(e) => setTargetCourseId(e.target.value)} required className="w-full border rounded px-3 py-2 bg-white">
-                <option value="">اختر مادة</option>
-                {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </div>
-          )}
-
-          {targetType === "year" && (
-            <div>
-              <label className="block mb-1 font-medium">السنة الدراسية</label>
-              <select value={targetYear} onChange={(e) => setTargetYear(e.target.value)} required className="w-full border rounded px-3 py-2 bg-white">
-                <option value="">اختر السنة</option>
-                <option value="السنة الأولى">السنة الأولى</option>
-                <option value="السنة الثانية">السنة الثانية</option>
-                <option value="السنة الثالثة">السنة الثالثة</option>
-                <option value="السنة الرابعة">السنة الرابعة</option>
-              </select>
-            </div>
-          )}
-
-          {targetType === "section" && (
-            <div>
-              <label className="block mb-1 font-medium">الشعبة</label>
-              <input value={targetSection} onChange={(e) => setTargetSection(e.target.value)} required className="w-full border rounded px-3 py-2" />
-            </div>
-          )}
-
-          {targetType === "semester" && (
-            <div>
-              <label className="block mb-1 font-medium">الفصل الدراسي</label>
-              <select value={targetSemester} onChange={(e) => setTargetSemester(e.target.value)} required className="w-full border rounded px-3 py-2 bg-white">
-                <option value="">اختر الفصل</option>
-                <option value="1">الفصل الأول</option>
-                <option value="2">الفصل الثاني</option>
-              </select>
-            </div>
+          {selectedCourse && (
+            <p className="text-sm text-blue-800 bg-blue-50 border border-blue-200 rounded px-3 py-2">
+              سيصل هذا الإعلان إلى {describeCourseAudience(selectedCourse)}.
+            </p>
           )}
 
           <div className="flex justify-between pt-2">

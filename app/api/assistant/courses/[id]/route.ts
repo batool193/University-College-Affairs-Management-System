@@ -33,9 +33,11 @@ export async function GET(
   const [c] = await db.select().from(course).where(eq(course.id, id));
   if (!c) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const lectures = await db.select().from(lecture).where(eq(lecture.courseId, id));
-  const materials = await db.select().from(courseMaterial).where(eq(courseMaterial.courseId, id));
-  const references = await db.select().from(courseReference).where(eq(courseReference.courseId, id));
+  const [lectures, materials, references] = await Promise.all([
+    db.select().from(lecture).where(eq(lecture.courseId, id)),
+    db.select().from(courseMaterial).where(eq(courseMaterial.courseId, id)),
+    db.select().from(courseReference).where(eq(courseReference.courseId, id)),
+  ]);
 
   return NextResponse.json({
     course: { ...c, createdAt: serializeDate(c.createdAt), updatedAt: serializeDate(c.updatedAt) },

@@ -1,12 +1,11 @@
-// Server component — route segment config is respected here.
-export const dynamic = "force-dynamic";
-
+import { requireRole } from "@/lib/require-role";
 import AssistantLayoutClient from "./layout-client";
 
-export default function AssistantLayout({
+export default async function AssistantLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  return <AssistantLayoutClient>{children}</AssistantLayoutClient>;
+  const user = await requireRole("assistant");
+  return <AssistantLayoutClient user={user}>{children}</AssistantLayoutClient>;
 }

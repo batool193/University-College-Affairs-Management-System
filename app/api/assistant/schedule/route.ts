@@ -4,8 +4,8 @@ import { auth } from "@/lib/auth";
 import type { User } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { scheduleEntry, course } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
-import { DAY_ORDER, normalizeDayOfWeek, getArabicDayLabel } from "@/lib/constants";
+import { eq, and } from "drizzle-orm";
+import { CURRENT_SEMESTER, DAY_ORDER, normalizeDayOfWeek, getArabicDayLabel } from "@/lib/constants";
 
 export async function GET() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -23,11 +23,12 @@ export async function GET() {
       room: scheduleEntry.room,
       academicYear: scheduleEntry.academicYear,
       classSection: scheduleEntry.classSection,
+      semester: scheduleEntry.semester,
       courseName: course.name,
     })
     .from(scheduleEntry)
     .leftJoin(course, eq(scheduleEntry.courseId, course.id))
-    .where(eq(scheduleEntry.assistantId, u.id));
+    .where(and(eq(scheduleEntry.assistantId, u.id), eq(scheduleEntry.semester, CURRENT_SEMESTER)));
 
   const sorted = rows.sort((a, b) => {
     const dd = (DAY_ORDER[normalizeDayOfWeek(a.dayOfWeek)] ?? 0) - (DAY_ORDER[normalizeDayOfWeek(b.dayOfWeek)] ?? 0);
@@ -35,7 +36,7 @@ export async function GET() {
   });
 
   return NextResponse.json({
-    schedule: sorted.map((r) => ({
+    entries: sorted.map((r) => ({
       ...r,
       dayOfWeek: normalizeDayOfWeek(r.dayOfWeek),
       dayName: getArabicDayLabel(r.dayOfWeek),

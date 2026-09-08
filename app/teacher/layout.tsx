@@ -1,12 +1,11 @@
-// Server component — route segment config is respected here.
-export const dynamic = "force-dynamic";
-
+import { requireRole } from "@/lib/require-role";
 import TeacherLayoutClient from "./layout-client";
 
-export default function TeacherLayout({
+export default async function TeacherLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  return <TeacherLayoutClient>{children}</TeacherLayoutClient>;
+  const user = await requireRole("teacher");
+  return <TeacherLayoutClient user={user}>{children}</TeacherLayoutClient>;
 }

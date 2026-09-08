@@ -63,7 +63,7 @@ export default function StudentAssignmentsPage() {
   const [submitted, setSubmitted] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    if (!user) return;
+    if (!user?.id) return;
     fetch("/api/student/assignments")
       .then((r) => r.json())
       .then((d) => setAssignments(d.assignments ?? []))
@@ -83,6 +83,7 @@ export default function StudentAssignmentsPage() {
     // Upload file first
     const formData = new FormData();
     formData.append("file", file);
+    formData.append("category", "assignment_submission");
     const uploadRes = await fetch("/api/upload", { method: "POST", body: formData });
 
     if (!uploadRes.ok) {

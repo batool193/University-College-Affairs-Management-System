@@ -14,7 +14,7 @@ function serializeDate(val: Date | number | null | undefined): string | null {
 
 import { getArabicDayLabel } from "@/lib/constants";
 
-const JS_DAY_MAP: Record<number, string> = {
+const JS_DAY_MAP: Record<number, "sunday" | "monday" | "tuesday" | "wednesday" | "thursday"> = {
   0: "sunday", 1: "monday", 2: "tuesday", 3: "wednesday", 4: "thursday",
 };
 

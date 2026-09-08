@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { ROLE_DASHBOARD_MAP, UserRole } from "@/lib/roles";
 import Link from "next/link";
-import { Suspense } from "react";
+import { AuthCard } from "@/components/auth/auth-card";
+import { PasswordInput } from "@/components/auth/password-input";
 
 function LoginForm() {
   const router = useRouter();
@@ -29,6 +30,7 @@ function LoginForm() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     setError("");
 
@@ -38,7 +40,13 @@ function LoginForm() {
     });
 
     if (authError || !data) {
-      setError("البريد الإلكتروني أو كلمة المرور غير صحيحة");
+      const code = (authError as { code?: string } | null)?.code ?? "";
+      const message = (authError as { message?: string } | null)?.message ?? "";
+      if (code === "FORBIDDEN" || message.includes("غير مُفعّل")) {
+        setError("هذا الحساب غير مُفعّل، يرجى التواصل مع إدارة الكلية");
+      } else {
+        setError("البريد الإلكتروني أو كلمة المرور غير صحيحة");
+      }
       setLoading(false);
       return;
     }
@@ -54,69 +62,46 @@ function LoginForm() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-gradient-to-b from-blue-50 to-blue-100 px-4">
-      <div className="bg-white shadow-lg rounded-2xl p-8 w-full max-w-md text-center">
-        <h1 className="text-2xl font-bold text-blue-900 mb-2">
-          تسجيل الدخول
-        </h1>
-        <p className="text-gray-500 text-sm mb-6">
-          جامعة حمص — كلية الهندسة المعلوماتية
-        </p>
+    <AuthCard title="تسجيل الدخول" subtitle="جامعة حمص — كلية الهندسة المعلوماتية">
+      <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+        <input
+          type="email"
+          placeholder="البريد الإلكتروني"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+          dir="rtl"
+          className="border border-gray-300 rounded-lg px-4 py-2 w-full focus:outline-none focus:ring-2 focus:ring-blue-400"
+        />
 
-        <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-          <input
-            type="email"
-            placeholder="البريد الإلكتروني"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-            dir="rtl"
-            className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400"
-          />
+        <PasswordInput value={password} onChange={setPassword} placeholder="كلمة المرور" required />
 
-          <input
-            type="password"
-            placeholder="كلمة المرور"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            dir="rtl"
-            className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400"
-          />
+        {error && (
+          <p role="alert" className="text-red-600 text-sm bg-red-50 border border-red-200 rounded-lg px-4 py-2">
+            {error}
+          </p>
+        )}
 
-          {error && (
-            <p className="text-red-600 text-sm bg-red-50 border border-red-200 rounded-lg px-4 py-2">
-              {error}
-            </p>
-          )}
+        <button
+          type="submit"
+          disabled={loading}
+          className="bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white py-2 rounded-lg font-semibold transition"
+        >
+          {loading ? "جارٍ تسجيل الدخول..." : "تسجيل الدخول"}
+        </button>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white py-2 rounded-lg font-semibold transition"
-          >
-            {loading ? "جارٍ تسجيل الدخول..." : "تسجيل الدخول"}
-          </button>
+        <Link href="/auth/student/forget-password" className="text-blue-700 font-semibold block mt-1 hover:underline">
+          هل نسيت كلمة المرور؟
+        </Link>
+      </form>
 
-          <Link
-            href="/auth/student/forget-password"
-            className="text-blue-700 font-semibold block mt-2"
-          >
-            هل نسيت كلمة المرور؟
-          </Link>
-        </form>
-
-        <p className="mt-4 text-gray-600">
-          ليس لديك حساب؟{" "}
-          <Link
-            href="/auth/student/register/step1"
-            className="text-blue-700 font-semibold"
-          >
-            إنشاء حساب جديد
-          </Link>
-        </p>
-      </div>
-    </main>
+      <p className="mt-4 text-gray-600">
+        ليس لديك حساب؟{" "}
+        <Link href="/auth/student/register/step1" className="text-blue-700 font-semibold hover:underline">
+          إنشاء حساب جديد
+        </Link>
+      </p>
+    </AuthCard>
   );
 }
 

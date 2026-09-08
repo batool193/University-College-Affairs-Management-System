@@ -1,11 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import type { AuthUser } from "@/lib/auth-client";
+import {
+  getAcademicYearLabel,
+  getClassSectionLabel,
+  getSemesterLabel,
+  getSpecializationLabel,
+} from "@/lib/academic";
+import { toast } from "@/hooks/use-toast";
 
-type Course = { id: string; name: string };
+type Course = {
+  id: string;
+  name: string;
+  academicYear: string;
+  classSection: string | null;
+  semester: string;
+  specialization: string | null;
+};
+
+function describeCourseAudience(c: Course): string {
+  const parts = [getAcademicYearLabel(c.academicYear)];
+  if (c.specialization) parts.push(getSpecializationLabel(c.specialization));
+  if (c.classSection) parts.push(`الشعبة ${getClassSectionLabel(c.classSection)}`);
+  parts.push(getSemesterLabel(c.semester));
+  return `طلاب مادة "${c.name}" (${parts.join("، ")})`;
+}
 
 export default function NewAssistantAnnouncementPage() {
   const router = useRouter();
@@ -13,7 +35,7 @@ export default function NewAssistantAnnouncementPage() {
   const user = session?.user as AuthUser | undefined;
 
   const [courses, setCourses] = useState<Course[]>([]);
-  const [targetType, setTargetType] = useState("all");
+  const [courseId, setCourseId] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -24,19 +46,12 @@ export default function NewAssistantAnnouncementPage() {
       .then((d) => setCourses(d.courses ?? []));
   }, [user]);
 
+  const selectedCourse = useMemo(() => courses.find((c) => c.id === courseId) ?? null, [courses, courseId]);
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting) return;
     const form = new FormData(e.currentTarget);
-
-    const body: Record<string, string | null> = {
-      title: form.get("title") as string,
-      content: form.get("content") as string,
-      targetType,
-      targetYear: targetType === "year" ? (form.get("targetYear") as string) : null,
-      targetSection: targetType === "section" ? (form.get("targetSection") as string) : null,
-      targetCourseId: targetType === "course" ? (form.get("targetCourseId") as string) : null,
-      targetSemester: targetType === "semester" ? (form.get("targetSemester") as string) : null,
-    };
 
     setSubmitting(true);
     setError("");
@@ -44,10 +59,16 @@ export default function NewAssistantAnnouncementPage() {
       const res = await fetch("/api/assistant/announcements", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify({
+          title: form.get("title") as string,
+          content: form.get("content") as string,
+          targetType: "course",
+          targetCourseId: courseId,
+        }),
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error ?? "حدث خطأ"); return; }
+      toast({ title: "تم نشر الإعلان", description: `تم إشعار ${data.recipientCount} طالب.`, variant: "success" });
       router.push("/assistant/dashboard/announcements");
     } finally {
       setSubmitting(false);
@@ -58,8 +79,14 @@ export default function NewAssistantAnnouncementPage() {
     <div className="p-6 max-w-xl mx-auto" dir="rtl">
       <div className="border rounded-lg shadow p-6 bg-white">
         <h1 className="text-2xl font-bold text-teal-900 mb-4">إضافة إعلان جديد</h1>
+        <p className="text-gray-600 mb-6">
+          يصل الإعلان إلى طلاب إحدى المواد المعيّن عليها فقط. اختر المادة وسيتم تحديد الجمهور تلقائياً.
+        </p>
 
         {error && <p className="text-red-600 text-sm mb-4">{error}</p>}
+        {courses.length === 0 && (
+          <p className="text-amber-600 text-sm mb-4">لم يتم تعيينك على أي مادة بعد.</p>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -73,58 +100,31 @@ export default function NewAssistantAnnouncementPage() {
           </div>
 
           <div>
-            <label className="block mb-1 font-medium">الجمهور المستهدف</label>
-            <select value={targetType} onChange={(e) => setTargetType(e.target.value)} className="w-full border rounded px-3 py-2 bg-white">
-              <option value="all">الكل</option>
-              <option value="course">مادة محددة</option>
-              <option value="year">سنة دراسية</option>
-              <option value="section">شعبة محددة</option>
-              <option value="semester">فصل دراسي</option>
+            <label className="block mb-1 font-medium">المادة *</label>
+            <select
+              required
+              value={courseId}
+              onChange={(e) => setCourseId(e.target.value)}
+              className="w-full border rounded px-3 py-2 bg-white"
+            >
+              <option value="">اختر مادة</option>
+              {courses.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
             </select>
           </div>
 
-          {targetType === "course" && (
-            <div>
-              <label className="block mb-1 font-medium">اختر المادة</label>
-              <select name="targetCourseId" required className="w-full border rounded px-3 py-2 bg-white">
-                <option value="">اختر مادة</option>
-                {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </div>
+          {selectedCourse && (
+            <p className="text-sm text-teal-800 bg-teal-50 border border-teal-200 rounded px-3 py-2">
+              سيصل هذا الإعلان إلى {describeCourseAudience(selectedCourse)}.
+            </p>
           )}
 
-          {targetType === "year" && (
-            <div>
-              <label className="block mb-1 font-medium">السنة الدراسية</label>
-              <select name="targetYear" required className="w-full border rounded px-3 py-2 bg-white">
-                <option value="">اختر السنة</option>
-                <option value="السنة الأولى">السنة الأولى</option>
-                <option value="السنة الثانية">السنة الثانية</option>
-                <option value="السنة الثالثة">السنة الثالثة</option>
-                <option value="السنة الرابعة">السنة الرابعة</option>
-              </select>
-            </div>
-          )}
-
-          {targetType === "section" && (
-            <div>
-              <label className="block mb-1 font-medium">الشعبة</label>
-              <input name="targetSection" required className="w-full border rounded px-3 py-2" placeholder="مثال: A" />
-            </div>
-          )}
-
-          {targetType === "semester" && (
-            <div>
-              <label className="block mb-1 font-medium">الفصل الدراسي</label>
-              <select name="targetSemester" required className="w-full border rounded px-3 py-2 bg-white">
-                <option value="">اختر الفصل</option>
-                <option value="1">الفصل الأول</option>
-                <option value="2">الفصل الثاني</option>
-              </select>
-            </div>
-          )}
-
-          <button type="submit" disabled={submitting} className="bg-teal-600 text-white px-4 py-2 rounded hover:bg-teal-700 transition w-full disabled:opacity-50">
+          <button
+            type="submit"
+            disabled={submitting || !courseId}
+            className="bg-teal-600 text-white px-4 py-2 rounded hover:bg-teal-700 transition w-full disabled:opacity-50"
+          >
             {submitting ? "جاري النشر..." : "نشر الإعلان"}
           </button>
         </form>

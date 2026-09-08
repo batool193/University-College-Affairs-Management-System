@@ -1,12 +1,11 @@
-// Server component — route segment config is respected here.
-export const dynamic = "force-dynamic";
-
+import { requireRole } from "@/lib/require-role";
 import AdminLayoutClient from "./layout-client";
 
-export default function AdminLayout({
+export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  return <AdminLayoutClient>{children}</AdminLayoutClient>;
+  const user = await requireRole("admin");
+  return <AdminLayoutClient user={user}>{children}</AdminLayoutClient>;
 }

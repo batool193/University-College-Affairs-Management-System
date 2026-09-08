@@ -4,17 +4,19 @@ import { auth } from "@/lib/auth";
 import type { User } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
-  announcement,
   assignment,
   assignmentSubmission,
   course,
   notification,
   request,
   scheduleEntry,
-  user as userTable,
 } from "@/lib/db/schema";
-import { eq, and, or, inArray, desc } from "drizzle-orm";
+import { eq, and, or, isNull, inArray, sql, asc } from "drizzle-orm";
 import { CURRENT_SEMESTER, getArabicDayLabel } from "@/lib/constants";
+import { isAcademicYear, isClassSection, isSpecialization } from "@/lib/academic";
+import { getMatchingCourseIdsForStudent } from "@/lib/audience";
+import { listAnnouncementsForStudent } from "@/lib/announcements-service";
+import { withPerf } from "@/lib/perf";
 
 function serializeDate(val: Date | number | null | undefined): string | null {
   if (!val) return null;
@@ -22,7 +24,7 @@ function serializeDate(val: Date | number | null | undefined): string | null {
   return new Date((val as number) * 1000).toISOString();
 }
 
-const JS_DAY_MAP: Record<number, string> = {
+const JS_DAY_MAP: Record<number, "sunday" | "monday" | "tuesday" | "wednesday" | "thursday"> = {
   0: "sunday",
   1: "monday",
   2: "tuesday",
@@ -36,146 +38,111 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const u = session.user as User;
+  return withPerf("GET /api/student/dashboard", () => handle(u));
+}
 
-  // Today's day key
+async function handle(u: User) {
   const todayJs = new Date().getDay(); // 0=Sun..6=Sat
   const todayKey = JS_DAY_MAP[todayJs] ?? null;
 
-  // Get student's courses
-  let courseIds: string[] = [];
-  if (u.academicYear && u.classSection) {
-    const courses = await db
-      .select({ id: course.id })
-      .from(course)
-      .where(
-        and(
-          eq(course.academicYear, u.academicYear),
-          eq(course.classSection, u.classSection),
-          eq(course.semester, CURRENT_SEMESTER),
-          eq(course.status, "active")
-        )
-      );
-    courseIds = courses.map((c) => c.id);
-  }
+  const academicYear = u.academicYear;
+  const classSection = u.classSection;
+  const specialization = isSpecialization(u.specialization) ? u.specialization : null;
+  const scheduleSpecializationCondition = specialization
+    ? or(isNull(scheduleEntry.specialization), eq(scheduleEntry.specialization, specialization))
+    : isNull(scheduleEntry.specialization);
 
-  // Recent announcements (up to 3)
-  const annConditions = [
-    eq(announcement.targetType, "all"),
-    and(eq(announcement.targetType, "semester"), eq(announcement.targetSemester, CURRENT_SEMESTER)),
-    u.academicYear
-      ? and(eq(announcement.targetType, "year"), eq(announcement.targetYear, u.academicYear))
-      : undefined,
-    u.classSection
-      ? and(eq(announcement.targetType, "section"), eq(announcement.targetSection, u.classSection))
-      : undefined,
-    courseIds.length > 0
-      ? and(eq(announcement.targetType, "course"), inArray(announcement.targetCourseId, courseIds))
-      : undefined,
-  ].filter(Boolean) as Parameters<typeof or>;
-
-  const announcements = await db
-    .select({
-      id: announcement.id,
-      title: announcement.title,
-      content: announcement.content,
-      authorRole: announcement.authorRole,
-      createdAt: announcement.createdAt,
-      authorName: userTable.name,
-    })
-    .from(announcement)
-    .leftJoin(userTable, eq(announcement.authorId, userTable.id))
-    .where(or(...annConditions))
-    .orderBy(desc(announcement.createdAt))
-    .limit(3);
-
-  // Today's schedule
-  const todaySchedule = todayKey && u.academicYear && u.classSection
-    ? await db
-        .select({
-          id: scheduleEntry.id,
-          startTime: scheduleEntry.startTime,
-          endTime: scheduleEntry.endTime,
-          room: scheduleEntry.room,
-          courseName: course.name,
-        })
-        .from(scheduleEntry)
-        .leftJoin(course, eq(scheduleEntry.courseId, course.id))
-        .where(
-          and(
-            eq(scheduleEntry.academicYear, u.academicYear),
-            eq(scheduleEntry.classSection, u.classSection),
-            eq(scheduleEntry.semester, CURRENT_SEMESTER),
-            eq(scheduleEntry.dayOfWeek, todayKey)
+  // Every query below is independent of the others (none of them read a
+  // result from a sibling) — run them concurrently instead of one round
+  // trip after another.
+  const [courseIds, announcementsRaw, todaySchedule, requestStatsRow, unreadRow] = await Promise.all([
+    getMatchingCourseIdsForStudent({ academicYear, classSection, specialization }),
+    listAnnouncementsForStudent({ id: u.id, academicYear, classSection, specialization }),
+    todayKey && isAcademicYear(academicYear) && isClassSection(classSection)
+      ? db
+          .select({
+            id: scheduleEntry.id,
+            startTime: scheduleEntry.startTime,
+            endTime: scheduleEntry.endTime,
+            room: scheduleEntry.room,
+            courseName: course.name,
+          })
+          .from(scheduleEntry)
+          .leftJoin(course, eq(scheduleEntry.courseId, course.id))
+          .where(
+            and(
+              eq(scheduleEntry.academicYear, academicYear),
+              eq(scheduleEntry.classSection, classSection),
+              eq(scheduleEntry.semester, CURRENT_SEMESTER),
+              eq(scheduleEntry.dayOfWeek, todayKey),
+              scheduleSpecializationCondition
+            )
           )
-        )
-    : [];
-
-  // Upcoming assignments (not yet submitted)
-  let upcomingAssignments: { id: string; title: string; courseName: string; dueDate: string | null }[] = [];
-  if (courseIds.length > 0) {
-    const assignments = await db
+      : Promise.resolve([]),
+    // Conditional-aggregation count instead of loading every request row
+    // just to tally them by status in JS.
+    db
       .select({
-        id: assignment.id,
-        title: assignment.title,
-        dueDate: assignment.dueDate,
-        courseId: assignment.courseId,
-        submissionId: assignmentSubmission.id,
+        total: sql<number>`count(*)`,
+        new: sql<number>`count(*) filter (where status = 'new')`,
+        inProgress: sql<number>`count(*) filter (where status = 'in_progress')`,
+        approved: sql<number>`count(*) filter (where status = 'approved')`,
+        rejected: sql<number>`count(*) filter (where status = 'rejected')`,
       })
-      .from(assignment)
-      .leftJoin(
-        assignmentSubmission,
-        and(
-          eq(assignmentSubmission.assignmentId, assignment.id),
-          eq(assignmentSubmission.studentId, u.id)
-        )
-      )
-      .where(inArray(assignment.courseId, courseIds));
+      .from(request)
+      .where(eq(request.studentId, u.id)),
+    db
+      .select({ unread: sql<number>`count(*) filter (where read = 0)` })
+      .from(notification)
+      .where(eq(notification.userId, u.id)),
+  ]);
 
-    const courseNames: Record<string, string> = {};
-    const courseRows = await db
-      .select({ id: course.id, name: course.name })
-      .from(course)
-      .where(inArray(course.id, courseIds));
-    for (const c of courseRows) courseNames[c.id] = c.name;
+  const announcements = announcementsRaw.slice(0, 3);
 
-    upcomingAssignments = assignments
-      .filter((a) => !a.submissionId)
-      .slice(0, 3)
-      .map((a) => ({
-        id: a.id,
-        title: a.title,
-        courseName: courseNames[a.courseId] ?? "",
-        dueDate: serializeDate(a.dueDate),
-      }));
-  }
+  // Upcoming assignments not yet submitted — filtered, ordered, and limited
+  // in SQL (not loaded in full and sliced afterward), and the course name is
+  // pulled via the same join instead of a second round-trip query.
+  const upcomingAssignments =
+    courseIds.length > 0
+      ? (
+          await db
+            .select({
+              id: assignment.id,
+              title: assignment.title,
+              dueDate: assignment.dueDate,
+              courseName: course.name,
+            })
+            .from(assignment)
+            .leftJoin(course, eq(assignment.courseId, course.id))
+            .leftJoin(
+              assignmentSubmission,
+              and(
+                eq(assignmentSubmission.assignmentId, assignment.id),
+                eq(assignmentSubmission.studentId, u.id)
+              )
+            )
+            .where(and(inArray(assignment.courseId, courseIds), isNull(assignmentSubmission.id)))
+            .orderBy(asc(assignment.dueDate))
+            .limit(3)
+        ).map((a) => ({ ...a, courseName: a.courseName ?? "", dueDate: serializeDate(a.dueDate) }))
+      : [];
 
-  // Request stats
-  const requests = await db
-    .select({ status: request.status })
-    .from(request)
-    .where(eq(request.studentId, u.id));
-
+  const statsRow = requestStatsRow[0];
   const requestStats = {
-    total: requests.length,
-    new: requests.filter((r) => r.status === "new").length,
-    inProgress: requests.filter((r) => r.status === "in_progress").length,
-    approved: requests.filter((r) => r.status === "approved").length,
-    rejected: requests.filter((r) => r.status === "rejected").length,
+    total: Number(statsRow?.total ?? 0),
+    new: Number(statsRow?.new ?? 0),
+    inProgress: Number(statsRow?.inProgress ?? 0),
+    approved: Number(statsRow?.approved ?? 0),
+    rejected: Number(statsRow?.rejected ?? 0),
   };
 
-  // Unread notifications count
-  const allNotifications = await db
-    .select({ read: notification.read })
-    .from(notification)
-    .where(eq(notification.userId, u.id));
-  const unreadCount = allNotifications.filter((n) => !n.read).length;
-
   return NextResponse.json({
-    announcements: announcements.map((a) => ({ ...a, createdAt: serializeDate(a.createdAt) })),
+    courseCount: courseIds.length,
+    announcements,
     todaySchedule,
     todayDayName: todayKey ? getArabicDayLabel(todayKey) : "",
     upcomingAssignments,
     requestStats,
-    unreadCount,
+    unreadCount: Number(unreadRow[0]?.unread ?? 0),
   });
 }

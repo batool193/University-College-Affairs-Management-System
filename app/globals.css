@@ -46,6 +46,12 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Brand palette (university identity colors) */
+  --color-brand-navy: var(--brand-navy);
+  --color-brand-beige: var(--brand-beige);
+  --color-brand-gray: var(--brand-gray);
+  --color-brand-brown: var(--brand-brown);
 }
 
 :root {
@@ -81,6 +87,12 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+
+  /* Brand palette (university identity colors) */
+  --brand-navy: #0a2947;
+  --brand-beige: #f3e4c9;
+  --brand-gray: #d3d4c0;
+  --brand-brown: #8b5e3c;
 }
 
 .dark {

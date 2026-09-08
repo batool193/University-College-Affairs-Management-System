@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { authClient } from "@/lib/auth-client";
 import type { AuthUser } from "@/lib/auth-client";
+import { describeAnnouncementAudience } from "@/lib/audience-display";
 
 type Announcement = {
   id: string;
@@ -20,12 +21,19 @@ type Announcement = {
   authorRole: string;
   authorName: string | null;
   createdAt: string | null;
+  targetType: string;
+  targetYear: string | null;
+  targetSection: string | null;
+  targetSemester: string | null;
+  targetSpecialization: string | null;
+  targetCourseName: string | null;
 };
 
 const ROLE_LABEL: Record<string, string> = {
   teacher: "أستاذ",
   supervisor: "مشرف أكاديمي",
   assistant: "معيد",
+  admin: "إدارة الكلية",
 };
 
 function formatDate(iso: string | null) {
@@ -42,14 +50,19 @@ export default function StudentAnnouncementsPage() {
   const user = session?.user as AuthUser | undefined;
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<Announcement | null>(null);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user?.id) return;
     fetch("/api/student/announcements")
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error("failed");
+        return r.json();
+      })
       .then((d) => setAnnouncements(d.announcements ?? []))
+      .catch(() => setError("تعذر تحميل الإعلانات، يرجى المحاولة مرة أخرى."))
       .finally(() => setLoading(false));
   }, [user?.id]);
 
@@ -66,6 +79,8 @@ export default function StudentAnnouncementsPage() {
             <Skeleton key={i} className="h-24 rounded-lg" />
           ))}
         </div>
+      ) : error ? (
+        <p className="text-red-600 text-right bg-red-50 border border-red-200 rounded-lg px-4 py-3">{error}</p>
       ) : announcements.length === 0 ? (
         <p className="text-gray-500 text-right">لا توجد إعلانات حالياً</p>
       ) : (
@@ -79,6 +94,7 @@ export default function StudentAnnouncementsPage() {
                 <span className="font-semibold">الناشر:</span>{" "}
                 {a.authorName ?? "—"} ({ROLE_LABEL[a.authorRole] ?? a.authorRole})
               </p>
+              <p className="text-blue-700">{describeAnnouncementAudience(a)}</p>
               <p className="text-gray-500">{formatDate(a.createdAt)}</p>
               <Button
                 className="mt-2 bg-blue-200 hover:bg-blue-400 text-blue-900"
@@ -102,6 +118,9 @@ export default function StudentAnnouncementsPage() {
             </p>
             <p>
               <span className="font-semibold">الناشر:</span> {selected?.authorName ?? "—"}
+            </p>
+            <p>
+              <span className="font-semibold">الجمهور:</span> {selected ? describeAnnouncementAudience(selected) : ""}
             </p>
             <p>
               <span className="font-semibold">تاريخ النشر:</span>{" "}

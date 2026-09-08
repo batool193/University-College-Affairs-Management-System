@@ -10,6 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootDir = join(__dirname, "..");
@@ -45,10 +46,11 @@ db.exec(`
     "image"          TEXT,
     "role"           TEXT    NOT NULL DEFAULT 'student'
                              CHECK (role IN ('student','teacher','supervisor','admin','assistant')),
-    "student_id"     TEXT,
-    "academic_year"  TEXT,
-    "major"          TEXT,
-    "class_section"  TEXT,
+    "is_active"      INTEGER NOT NULL DEFAULT 1,
+    "student_id"     TEXT    UNIQUE,
+    "academic_year"  TEXT    CHECK (academic_year IN ('1','2','3','4','5')),
+    "class_section"  TEXT    CHECK (class_section IN ('A','B','C')),
+    "specialization" TEXT    CHECK (specialization IN ('software','networks')),
     "department"     TEXT,
     "created_at"     INTEGER NOT NULL,
     "updated_at"     INTEGER NOT NULL
@@ -108,9 +110,10 @@ db.exec(`
     "id"             TEXT    PRIMARY KEY NOT NULL,
     "name"           TEXT    NOT NULL,
     "code"           TEXT,
-    "academic_year"  TEXT    NOT NULL,
-    "semester"       TEXT    NOT NULL,
-    "class_section"  TEXT,
+    "academic_year"  TEXT    NOT NULL CHECK (academic_year IN ('1','2','3','4','5')),
+    "semester"       TEXT    NOT NULL CHECK (semester IN ('1','2')),
+    "class_section"  TEXT    CHECK (class_section IN ('A','B','C')),
+    "specialization" TEXT    CHECK (specialization IN ('software','networks')),
     "teacher_id"     TEXT    NOT NULL REFERENCES "user"("id"),
     "status"         TEXT    NOT NULL DEFAULT 'active'
                              CHECK (status IN ('active','inactive')),
@@ -129,6 +132,15 @@ db.exec(`
   );
 `);
 console.log("✓  course_assistant");
+
+// Defense in depth alongside the application-level duplicate check in
+// app/api/teacher/courses/[id]/assistants/route.ts — an assistant can never
+// be linked to the same course twice.
+db.exec(`
+  CREATE UNIQUE INDEX IF NOT EXISTS "course_assistant_unique"
+  ON "course_assistant"(course_id, assistant_id);
+`);
+console.log("✓  course_assistant_unique index");
 
 // ─── Course content ────────────────────────────────────────────────────────────
 
@@ -179,13 +191,14 @@ db.exec(`
     "content"          TEXT    NOT NULL,
     "author_id"        TEXT    NOT NULL REFERENCES "user"("id"),
     "author_role"      TEXT    NOT NULL
-                               CHECK (author_role IN ('teacher','supervisor','assistant')),
+                               CHECK (author_role IN ('teacher','supervisor','assistant','admin')),
     "target_type"      TEXT    NOT NULL DEFAULT 'all'
-                               CHECK (target_type IN ('all','year','section','course','semester')),
-    "target_year"      TEXT,
-    "target_section"   TEXT,
-    "target_course_id" TEXT    REFERENCES "course"("id"),
-    "target_semester"  TEXT,
+                               CHECK (target_type IN ('all','scope','course')),
+    "target_year"        TEXT  CHECK (target_year IN ('1','2','3','4','5')),
+    "target_section"     TEXT  CHECK (target_section IN ('A','B','C')),
+    "target_course_id"   TEXT  REFERENCES "course"("id"),
+    "target_semester"    TEXT  CHECK (target_semester IN ('1','2')),
+    "target_specialization" TEXT CHECK (target_specialization IN ('software','networks')),
     "created_at"       INTEGER NOT NULL,
     "updated_at"       INTEGER NOT NULL
   );
@@ -240,20 +253,47 @@ db.exec(`
     "status"           TEXT    NOT NULL DEFAULT 'new'
                                CHECK (status IN ('new','in_progress','approved','rejected')),
     "response_message" TEXT,
+    "academic_year"    TEXT    CHECK (academic_year IN ('1','2','3','4','5')),
+    "class_section"    TEXT    CHECK (class_section IN ('A','B','C')),
+    "specialization"   TEXT    CHECK (specialization IN ('software','networks')),
     "created_at"       INTEGER NOT NULL,
     "updated_at"       INTEGER NOT NULL
   );
 `);
 console.log("✓  request");
 
+db.exec(`
+  CREATE TABLE IF NOT EXISTS "request_status_history" (
+    "id"           TEXT    PRIMARY KEY NOT NULL,
+    "request_id"   TEXT    NOT NULL REFERENCES "request"("id") ON DELETE CASCADE,
+    "status"       TEXT    NOT NULL
+                           CHECK (status IN ('new','in_progress','approved','rejected')),
+    "note"         TEXT,
+    "changed_by"   TEXT    REFERENCES "user"("id"),
+    "created_at"   INTEGER NOT NULL
+  );
+`);
+console.log("✓  request_status_history");
+
+// Exactly one active supervisor per (academic_year, specialization) scope.
+// COALESCE normalizes NULL specialization (years 1-2) to '' so SQLite's
+// per-row-distinct NULL handling doesn't silently allow duplicates there.
+db.exec(`
+  CREATE UNIQUE INDEX IF NOT EXISTS "supervisor_scope_unique"
+  ON "user"(academic_year, COALESCE(specialization, ''))
+  WHERE role = 'supervisor' AND is_active = 1;
+`);
+console.log("✓  supervisor_scope_unique index");
+
 // ─── Schedule ──────────────────────────────────────────────────────────────────
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS "schedule_entry" (
     "id"             TEXT    PRIMARY KEY NOT NULL,
-    "academic_year"  TEXT    NOT NULL,
-    "semester"       TEXT    NOT NULL,
-    "class_section"  TEXT    NOT NULL,
+    "academic_year"  TEXT    NOT NULL CHECK (academic_year IN ('1','2','3','4','5')),
+    "semester"       TEXT    NOT NULL CHECK (semester IN ('1','2')),
+    "class_section"  TEXT    NOT NULL CHECK (class_section IN ('A','B','C')),
+    "specialization" TEXT    CHECK (specialization IN ('software','networks')),
     "day_of_week"    TEXT    NOT NULL
                              CHECK (day_of_week IN ('sunday','monday','tuesday','wednesday','thursday')),
     "start_time"     TEXT    NOT NULL,
@@ -266,6 +306,12 @@ db.exec(`
   );
 `);
 console.log("✓  schedule_entry");
+
+// The one-slot-per-course uniqueness index is created by
+// migrate-schedule-integrity.mjs (invoked below) instead of here, since an
+// upgrade from an older database may already contain duplicate rows per
+// course that must be cleaned up first — creating the index unconditionally
+// at this point would fail on any such existing database.
 
 // ─── Availability ──────────────────────────────────────────────────────────────
 
@@ -299,12 +345,131 @@ db.exec(`
 `);
 console.log("✓  notification");
 
+// ─── Audit log ─────────────────────────────────────────────────────────────────
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS "audit_log" (
+    "id"               TEXT    PRIMARY KEY NOT NULL,
+    "actor_id"         TEXT    NOT NULL REFERENCES "user"("id"),
+    "action"           TEXT    NOT NULL,
+    "target_user_id"   TEXT,
+    "target_user_email" TEXT,
+    "details"          TEXT,
+    "created_at"       INTEGER NOT NULL
+  );
+`);
+console.log("✓  audit_log");
+
+// ─── Uploads ────────────────────────────────────────────────────────────────────
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS "upload" (
+    "id"             TEXT    PRIMARY KEY NOT NULL,
+    "uploader_id"    TEXT    NOT NULL REFERENCES "user"("id") ON DELETE CASCADE,
+    "category"       TEXT    NOT NULL
+                             CHECK (category IN ('avatar','lecture','material','assignment_prompt','assignment_submission')),
+    "mime_type"      TEXT    NOT NULL,
+    "size"           INTEGER NOT NULL,
+    "original_name"  TEXT    NOT NULL,
+    "url"            TEXT    NOT NULL UNIQUE,
+    "attached_at"    INTEGER,
+    "created_at"     INTEGER NOT NULL
+  );
+`);
+console.log("✓  upload");
+
+db.exec(`CREATE INDEX IF NOT EXISTS "idx_upload_uploader_id" ON "upload"(uploader_id);`);
+db.exec(`CREATE INDEX IF NOT EXISTS "idx_upload_attached_created" ON "upload"(attached_at, created_at);`);
+console.log("✓  upload indexes");
+
 db.close();
 
 console.log(`
 Database setup complete!
-16 tables created (or already existed).
+18 tables created (or already existed).
 
+Running academic-scope migration (adds specialization columns, backfills
+legacy academicYear/classSection values, drops the unused major column)...
+`);
+
+execFileSync(process.execPath, [join(__dirname, "migrate-academic-scope.mjs")], {
+  stdio: "inherit",
+  env: process.env,
+});
+
+console.log(`
+Running auth-security migration (adds is_active column, enforces unique
+studentId index)...
+`);
+
+execFileSync(process.execPath, [join(__dirname, "migrate-auth-security.mjs")], {
+  stdio: "inherit",
+  env: process.env,
+});
+
+console.log(`
+Running request-routing migration (adds academic-scope snapshot columns to
+request, backfills status history, enforces one active supervisor per
+scope)...
+`);
+
+execFileSync(process.execPath, [join(__dirname, "migrate-request-routing.mjs")], {
+  stdio: "inherit",
+  env: process.env,
+});
+
+console.log(`
+Running announcement-audience migration (collapses target_type to
+all/scope/course, allows admin-authored announcements)...
+`);
+
+execFileSync(process.execPath, [join(__dirname, "migrate-announcement-audience.mjs")], {
+  stdio: "inherit",
+  env: process.env,
+});
+
+console.log(`
+Running admin-audit migration (adds audit_log table and the
+course_assistant uniqueness index for upgrades from older databases)...
+`);
+
+execFileSync(process.execPath, [join(__dirname, "migrate-admin-audit.mjs")], {
+  stdio: "inherit",
+  env: process.env,
+});
+
+console.log(`
+Running schedule-integrity migration (deduplicates schedule_entry rows per
+course and enforces the one-slot-per-course uniqueness index)...
+`);
+
+execFileSync(process.execPath, [join(__dirname, "migrate-schedule-integrity.mjs")], {
+  stdio: "inherit",
+  env: process.env,
+});
+
+console.log(`
+Running performance-indexes migration (adds indexes for the WHERE/JOIN/
+ORDER BY patterns used across the app, plus the assignment-submission
+uniqueness index)...
+`);
+
+execFileSync(process.execPath, [join(__dirname, "migrate-performance-indexes.mjs")], {
+  stdio: "inherit",
+  env: process.env,
+});
+
+console.log(`
+Running upload-security migration (adds the upload tracking table and its
+indexes for upgrades from older databases)...
+`);
+
+execFileSync(process.execPath, [join(__dirname, "migrate-upload-security.mjs")], {
+  stdio: "inherit",
+  env: process.env,
+});
+
+console.log(`
 Next steps:
   npm run db:seed   — insert test accounts and sample data
   npm run dev       — start the development server

@@ -1,81 +1,49 @@
-﻿import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import type { User } from "@/lib/auth";
-import { db } from "@/lib/db";
-import { request, user as userTable } from "@/lib/db/schema";
-import { eq, desc } from "drizzle-orm";
-import { randomUUID } from "node:crypto";
-
-function serializeDate(val: Date | number | null | undefined): string | null {
-  if (!val) return null;
-  if (val instanceof Date) return val.toISOString();
-  return new Date((val as number) * 1000).toISOString();
-}
+import { createStudentRequest, listRequestsForStudent } from "@/lib/requests-service";
 
 export async function GET() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user || (session.user as User).role !== "student") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   const u = session.user as User;
 
-  const rows = await db
-    .select()
-    .from(request)
-    .where(eq(request.studentId, u.id))
-    .orderBy(desc(request.createdAt));
-
-  return NextResponse.json({
-    requests: rows.map((r) => ({
-      ...r,
-      createdAt: serializeDate(r.createdAt),
-      updatedAt: serializeDate(r.updatedAt),
-    })),
-  });
+  const requests = await listRequestsForStudent(u.id);
+  return Response.json({ requests });
 }
 
 export async function POST(req: Request) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user || (session.user as User).role !== "student") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   const u = session.user as User;
 
-  const body = await req.json();
-  const { category, type, fields } = body;
-
-  if (!category || !type || !fields) {
-    return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+  let body: { type?: unknown; fields?: unknown };
+  try {
+    body = await req.json();
+  } catch {
+    return Response.json({ error: "طلب غير صالح" }, { status: 400 });
   }
 
-  // Find supervisor for the student's academic year
-  let supervisorId: string | null = null;
-  if (u.academicYear) {
-    const [supervisor] = await db
-      .select({ id: userTable.id })
-      .from(userTable)
-      .where(eq(userTable.role, "supervisor"))
-      .limit(1);
-    supervisorId = supervisor?.id ?? null;
+  // Identity and academic scope always come from the authenticated user's
+  // own database row — never from the request body — so a student cannot
+  // spoof their student ID, name, year, specialization, or the supervisor
+  // the request gets routed to.
+  const result = await createStudentRequest(
+    {
+      id: u.id,
+      academicYear: u.academicYear,
+      classSection: u.classSection,
+      specialization: u.specialization,
+    },
+    body
+  );
+
+  if (!result.ok) {
+    return Response.json({ error: result.error }, { status: result.status });
   }
-
-  const now = new Date();
-  const id = randomUUID();
-
-  await db.insert(request).values({
-    id,
-    studentId: u.id,
-    supervisorId,
-    category,
-    type,
-    fieldsJson: JSON.stringify(fields),
-    status: "new",
-    responseMessage: null,
-    createdAt: now,
-    updatedAt: now,
-  });
-
-  return NextResponse.json({ ok: true, id });
+  return Response.json({ ok: true, id: result.data.id }, { status: result.status });
 }
-

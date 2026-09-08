@@ -3,16 +3,20 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --webpack",
+    "dev": "next dev",
+    "dev:webpack": "next dev --webpack",
     "build": "next build --webpack",
+    "build:turbopack": "next build --turbopack",
     "start": "next start",
     "lint": "eslint",
+    "test": "node --import ./tests/register-alias-loader.mjs --test tests/academic.test.ts tests/auth.test.ts tests/requests.test.ts tests/announcements.test.ts tests/admin-users.test.ts tests/schedule.test.ts tests/uploads-security.test.ts",
     "db:setup": "node scripts/setup-db.mjs",
     "db:seed": "node scripts/seed.mjs",
     "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "uploads:cleanup": "node --import ./tests/register-alias-loader.mjs scripts/cleanup-uploads.mjs"
   },
   "dependencies": {
     "better-auth": "^1.6.13",

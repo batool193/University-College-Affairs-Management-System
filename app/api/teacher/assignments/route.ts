@@ -3,9 +3,11 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import type { User } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { assignment, assignmentSubmission, course } from "@/lib/db/schema";
-import { eq, inArray, sql, desc } from "drizzle-orm";
+import { assignment, assignmentSubmission, course, notification } from "@/lib/db/schema";
+import { eq, and, inArray, sql, desc } from "drizzle-orm";
 import { randomUUID } from "crypto";
+import { claimUpload } from "@/lib/uploads-service";
+import { resolveStudentIdsForCourse } from "@/lib/audience";
 
 function serializeDate(val: Date | number | null | undefined): string | null {
   if (!val) return null;
@@ -63,23 +65,49 @@ export async function POST(req: Request) {
   const { title, description, courseId, dueDate, fileUrl } = await req.json();
   if (!title || !courseId) return NextResponse.json({ error: "Missing fields" }, { status: 400 });
 
-  const [c] = await db.select({ id: course.id }).from(course).where(eq(course.id, courseId));
+  // Must be this teacher's own course — previously matched on courseId
+  // alone, letting any teacher create assignments for any course.
+  const [c] = await db.select({ id: course.id }).from(course).where(and(eq(course.id, courseId), eq(course.teacherId, u.id)));
   if (!c) return NextResponse.json({ error: "Course not found" }, { status: 404 });
+
+  if (fileUrl) {
+    const owns = await claimUpload(u.id, fileUrl, "assignment_prompt");
+    if (!owns) return NextResponse.json({ error: "الملف المرفق غير صالح" }, { status: 403 });
+  }
 
   const now = new Date();
   const id = randomUUID();
   const dueDateSec = dueDate ? new Date(dueDate) : null;
 
-  await db.insert(assignment).values({
-    id,
-    courseId,
-    title,
-    description: description || null,
-    dueDate: dueDateSec,
-    fileUrl: fileUrl || null,
-    createdBy: u.id,
-    createdAt: now,
-    updatedAt: now,
+  const studentIds = await resolveStudentIdsForCourse(courseId);
+
+  await db.transaction(async (tx) => {
+    await tx.insert(assignment).values({
+      id,
+      courseId,
+      title,
+      description: description || null,
+      dueDate: dueDateSec,
+      fileUrl: fileUrl || null,
+      createdBy: u.id,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    if (studentIds.length > 0) {
+      await tx.insert(notification).values(
+        studentIds.map((studentId) => ({
+          id: randomUUID(),
+          userId: studentId,
+          title: "وظيفة جديدة",
+          message: `تمت إضافة وظيفة جديدة: ${title}`,
+          type: "new_assignment" as const,
+          read: false,
+          relatedId: id,
+          createdAt: now,
+        }))
+      );
+    }
   });
 
   return NextResponse.json({ ok: true, id });

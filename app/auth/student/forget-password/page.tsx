@@ -1,34 +1,72 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { authClient } from "@/lib/auth-client";
+import { AuthCard } from "@/components/auth/auth-card";
+
 export default function StudentForgetPassword() {
+  const [email, setEmail] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (loading) return;
+    setLoading(true);
+
+    try {
+      await authClient.requestPasswordReset({
+        email: email.trim(),
+        redirectTo: "/auth/student/reset-password",
+      });
+    } catch {
+      // Intentionally ignored — the response is always neutral below,
+      // regardless of whether the email exists or sending succeeded.
+    }
+
+    setLoading(false);
+    setSubmitted(true);
+  }
+
   return (
-    <main className="min-h-screen flex items-center justify-center bg-gradient-to-b from-blue-50 to-blue-100 px-4">
-      <div className="bg-white shadow-lg rounded-2xl p-8 w-full max-w-md text-center">
-        <h1 className="text-2xl font-bold text-blue-900 mb-6">
-          استعادة كلمة المرور
-        </h1>
-
-        <p className="text-gray-600 mb-4">
-          أدخل بريدك الإلكتروني لإرسال رابط إعادة تعيين كلمة المرور
+    <AuthCard title="استعادة كلمة المرور">
+      {submitted ? (
+        <p className="text-gray-700 bg-blue-50 border border-blue-200 rounded-lg px-4 py-3">
+          إذا كان هذا البريد الإلكتروني مسجلاً لدينا، فسيصلك رابط لإعادة تعيين كلمة المرور خلال دقائق.
         </p>
+      ) : (
+        <>
+          <p className="text-gray-600 mb-4">أدخل بريدك الإلكتروني لإرسال رابط إعادة تعيين كلمة المرور</p>
 
-        <form className="flex flex-col gap-4">
-          <input
-            type="email"
-            placeholder="البريد الإلكتروني"
-            className="border border-gray-300 rounded-lg px-4 py-2"
-          />
+          <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+            <input
+              type="email"
+              placeholder="البريد الإلكتروني"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              dir="rtl"
+              className="border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400"
+            />
 
-          <button className="bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg font-semibold transition">
-            إرسال رابط الاستعادة
-          </button>
-        </form>
+            <button
+              type="submit"
+              disabled={loading}
+              className="bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white py-2 rounded-lg font-semibold transition"
+            >
+              {loading ? "جارٍ الإرسال..." : "إرسال رابط الاستعادة"}
+            </button>
+          </form>
+        </>
+      )}
 
-        <p className="mt-4 text-gray-600">
-          تذكرت كلمة المرور؟{" "}
-          <a href="/auth/student/login" className="text-blue-700 font-semibold">
-            تسجيل الدخول
-          </a>
-        </p>
-      </div>
-    </main>
+      <p className="mt-4 text-gray-600">
+        تذكرت كلمة المرور؟{" "}
+        <Link href="/auth/student/login" className="text-blue-700 font-semibold hover:underline">
+          تسجيل الدخول
+        </Link>
+      </p>
+    </AuthCard>
   );
 }

@@ -1,23 +1,25 @@
 # توثيق مشروع Next.js — نظام إدارة شؤون الكلية الجامعية
 
-> **المشروع:** نظام إدارة أكاديمي متكامل — كلية هندسة المعلومات، جامعة حمص  
-> **التقنية الأساسية:** Next.js 16 — React 19 — TypeScript — SQLite + Drizzle ORM  
-> **تاريخ التوثيق:** 2026-06-14
+> **المشروع:** نظام إدارة أكاديمي متكامل — كلية هندسة المعلومات، جامعة حمص
+> **التقنية الأساسية:** Next.js 16 — React 19 — TypeScript — SQLite (`node:sqlite`) + Drizzle ORM
+> **تاريخ آخر تحديث للتوثيق:** 2026-07-26 (بعد المراجعة الأمنية وتدقيق الجودة النهائي)
 
 ---
 
 ## 1. نظرة عامة على المشروع
 
-هذا المشروع هو **نظام إدارة أكاديمية متكامل** مبني باستخدام **Next.js** كإطار العمل الأساسي. يهدف النظام إلى أتمتة وتسهيل العمليات الأكاديمية داخل كلية هندسة المعلومات في جامعة حمص، ويتضمن إدارة المقررات، الجداول الدراسية، الواجبات، الطلبات الطلابية، الإشعارات، وصلاحيات المستخدمين المتعددة.
+هذا المشروع هو **نظام إدارة أكاديمية متكامل** مبني باستخدام **Next.js** كإطار العمل الأساسي (واجهة أمامية وخلفية معاً). يؤتمت العمليات الأكاديمية داخل كلية هندسة المعلومات: إدارة المقررات، الجداول الدراسية، الواجبات، الطلبات الطلابية، الإشعارات، ورفع الملفات بشكل آمن، ضمن نظام صلاحيات متعدد الأدوار.
 
-### المميزات الرئيسية للنظام:
+### المميزات الرئيسية:
 
-- **نظام تسجيل دخول متعدد الأدوار:** طالب، دكتور، مشرف، مساعد تدريس، مدير النظام
-- **إدارة المقررات الدراسية:** إنشاء مقررات، رفع المحاضرات، إضافة المراجع والمواد
-- **نظام جدول دراسي ذكي:** توليد تلقائي للجداول مع كشف التعارضات
-- **نظام الواجبات والتسليمات:** إنشاء الواجبات، التسليم الإلكتروني، التصحيح والتقييم
+- **نظام تسجيل دخول متعدد الأدوار:** طالب، أستاذ، مساعد تدريس، مشرف أكاديمي، مدير النظام
+- **نموذج نطاق أكاديمي موحّد:** سنة دراسية (1-5)، شعبة (A/B/C)، تخصص (برمجيات/شبكات — للسنوات 3-5)
+- **إدارة المقررات:** إنشاء مقررات، رفع المحاضرات، إضافة المراجع والمواد
+- **نظام جدول دراسي:** توليد تلقائي للجداول مع كشف التعارضات
+- **نظام الواجبات والتسليمات:** إنشاء، تسليم إلكتروني، تصحيح، إشعار الطالب بالنتيجة
 - **نظام الإعلانات:** موجّهة حسب السنة والشعبة والمقرر والفصل الدراسي
-- **نظام طلبات الطلاب:** وثائق رسمية وطلبات أكاديمية
+- **نظام طلبات الطلاب:** موجَّهة تلقائياً للمشرف المطابق لسنة/تخصص الطالب
+- **نظام رفع ملفات آمن:** فئات محدَّدة، فحص محتوى فعلي، تحقق ملكية
 - **نظام الإشعارات:** إشعارات فورية لكل مستخدم
 - **دعم اللغة العربية:** واجهة RTL كاملة
 
@@ -27,104 +29,53 @@
 
 ### المفهوم الأساسي
 
-يعمل **Next.js** في هذا المشروع كإطار شامل يجمع بين الفرونت إند والباك إند داخل نفس المشروع دون الحاجة إلى خادم منفصل. هذا ممكن من خلال بنية **App Router** (المسار: `app/`) التي تتيح إنشاء صفحات واجهة المستخدم وصفحات API في نفس المكان.
+يعمل **Next.js** كإطار شامل يجمع الفرونت إند والباك إند داخل نفس المشروع، عبر بنية **App Router** (`app/`).
 
 ### أين يوجد الفرونت إند؟
 
-صفحات الواجهة الأمامية موجودة داخل مجلد `app/` مصنّفة حسب دور المستخدم:
-
 ```
 app/
-├── page.tsx                    ← الصفحة الرئيسية (Landing Page)
-├── layout.tsx                  ← التخطيط الجذري للتطبيق
-├── auth/                       ← صفحات تسجيل الدخول والتسجيل
-│   ├── student/login/page.tsx
-│   ├── teacher/login/page.tsx
-│   └── ...
-├── student/                    ← بوابة الطالب
-│   ├── dashboard/page.tsx      ← لوحة تحكم الطالب
-│   ├── schedule/page.tsx       ← جدول الطالب
-│   ├── courses/page.tsx        ← مقررات الطالب
-│   └── ...
-├── teacher/                    ← بوابة الدكتور
-│   ├── dashboard/page.tsx
-│   ├── schedule/page.tsx
-│   ├── availability/page.tsx   ← إدارة أوقات الفراغ
-│   └── ...
-├── admin/                      ← لوحة مدير النظام
-│   ├── dashboard/page.tsx
-│   └── schedule-generator/page.tsx ← مولّد الجداول
-├── supervisor/                 ← بوابة المشرف
-└── assistant/                  ← بوابة المساعد
+├── page.tsx                    ← الصفحة الرئيسية
+├── layout.tsx                  ← التخطيط الجذري
+├── choose-role/                ← اختيار الدور
+├── auth/student/               ← تسجيل الدخول الموحّد + التسجيل (3 خطوات) + استعادة كلمة المرور
+├── student/dashboard/          ← بوابة الطالب (courses, assignments, announcements, requests, schedule, notifications, profile, grades)
+├── teacher/dashboard/          ← بوابة الأستاذ (courses/[id] بتبويبات: محاضرات، ملفات، مراجع، مساعدون)
+├── assistant/dashboard/        ← بوابة المساعد (نفس بنية الأستاذ، مقيّدة بالمواد المسنَدة)
+├── supervisor/dashboard/       ← بوابة المشرف (requests, announcements, schedule)
+└── admin/dashboard/            ← لوحة المدير (supervisors, teachers, assistants, students, schedule, schedule-generator)
 ```
 
-المكونات المشتركة موجودة في مجلد `components/`:
+المكونات المشتركة في `components/`:
 
 ```
 components/
-├── DailySchedule.tsx           ← عرض الجدول اليومي
-├── WeeklySchedule.tsx          ← عرض الجدول الأسبوعي
-├── RequestFields.tsx           ← نموذج الطلبات الديناميكي
-├── role-badge.tsx              ← شارة دور المستخدم
-├── student/
-│   └── notification-bell.tsx   ← جرس الإشعارات
-└── ui/                         ← مكونات shadcn/ui
+├── ui/                          ← مكونات shadcn/ui
+├── shared/                      ← PageHeader وDashboardCardLink وغيرها من العناصر المشتركة بين الأدوار
+├── schedule/timetable.tsx        ← عارض الجدول الأسبوعي/اليومي الموحَّد (يُستخدم من قِبل كل الأدوار)
+├── role-badge.tsx                ← شارة دور المستخدم
+├── student/notification-bell.tsx ← جرس الإشعارات
+└── RequestFields.tsx             ← نموذج الطلبات الديناميكي
 ```
+
+> ملاحظة: كانت هناك سابقاً مكوّنات منفصلة `WeeklySchedule.tsx` و`DailySchedule.tsx` — تم استبدالهما بمكوّن موحَّد واحد `components/schedule/timetable.tsx` يُعاد استخدامه من كل الأدوار، وحُذف الكود المكرر.
 
 ### أين يوجد الباك إند (API Routes)؟
 
-منطق الباك إند موجود داخل `app/api/` ويشمل **47 نقطة API** مصنّفة حسب الأدوار:
+منطق الباك إند داخل `app/api/`، مصنّف حسب الأدوار: `auth/[...all]` (كتالوج Better Auth)، `upload/` و`profile/avatar/` (رفع الملفات)، `student/`، `teacher/`، `assistant/`، `supervisor/`، `admin/` — كل ملف `route.ts` يحتوي دوال `GET`/`POST`/`PUT`/`DELETE` تُعالَج على الخادم فقط.
 
-```
-app/api/
-├── auth/[...all]/route.ts          ← معالجة المصادقة (better-auth)
-├── upload/route.ts                 ← رفع الملفات
-├── admin/
-│   ├── dashboard/route.ts
-│   ├── schedule-generator/route.ts ← خوارزمية توليد الجداول
-│   └── users/route.ts
-├── student/
-│   ├── dashboard/route.ts
-│   ├── schedule/route.ts
-│   ├── courses/route.ts
-│   ├── assignments/route.ts
-│   ├── announcements/route.ts
-│   ├── requests/route.ts
-│   └── notifications/route.ts
-├── teacher/
-│   ├── dashboard/route.ts
-│   ├── schedule/route.ts
-│   ├── availability/route.ts
-│   ├── courses/route.ts
-│   ├── assignments/route.ts
-│   └── announcements/route.ts
-├── supervisor/
-│   ├── dashboard/route.ts
-│   ├── schedule/route.ts
-│   ├── requests/route.ts
-│   └── announcements/route.ts
-└── assistant/
-    ├── schedule/route.ts
-    ├── availability/route.ts
-    └── ...
-```
-
-كل ملف `route.ts` يحتوي على دوال مثل `GET` و`POST` و`PUT` و`DELETE` تُعالَج على الخادم.
+معظم المنطق التجاري الفعلي لا يعيش داخل ملفات `route.ts` نفسها، بل في طبقة خدمة منفصلة `lib/*-service.ts` (مثل `lib/requests-service.ts`, `lib/uploads-service.ts`, `lib/admin-users-service.ts`) لا تستورد أبداً `next/headers`، وبالتالي يمكن اختبارها مباشرة عبر `node --test` دون الحاجة لتشغيل خادم Next.js. ملف الـ `route.ts` يبقى غلافاً رقيقاً: يحلّ الجلسة، يستدعي دالة الخدمة، ويترجم نتيجتها (`{ ok, status, data }` أو `{ ok, status, error }`) إلى استجابة HTTP.
 
 ### كيف يتم إرسال الطلبات من الواجهة إلى الباك إند؟
 
-يستخدم المشروع **Fetch API** لإرسال طلبات HTTP من مكونات React إلى API Routes. مثال فعلي من جدول الطالب:
-
 ```typescript
-// في صفحة app/student/schedule/page.tsx
+// مثال من app/student/dashboard/schedule/page.tsx
 const response = await fetch('/api/student/schedule');
 const data = await response.json();
 ```
 
-ومثال على إنشاء طلب جديد:
-
 ```typescript
-// في صفحة app/student/requests/page.tsx
+// مثال من app/student/dashboard/requests/page.tsx
 const response = await fetch('/api/student/requests', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
@@ -132,102 +83,57 @@ const response = await fetch('/api/student/requests', {
 });
 ```
 
-### كيف يتم التعامل مع البيانات القادمة من الباك إند؟
+### كيف يتم التعامل مع الجلسة وصلاحيات الوصول؟
 
-البيانات تُستقبل بصيغة JSON وتُعرض مباشرة في واجهة React. مثال من ملف `app/api/student/schedule/route.ts`:
+كل نقطة API تتحقق من الجلسة عبر `auth.api.getSession({ headers })` (أو عبر الغلاف المشترك `requireApiRole()`/`requireApiSession()` في `lib/api-auth.ts` للمسارات الأحدث)، ثم تتحقق من تطابق الدور والملكية على الخادم — **لا تُقبل أبداً قيمة دور أو معرّف مستخدم قادمة من العميل كما هي**. مثال حقيقي مبسّط:
 
 ```typescript
-// الباك إند يجلب البيانات من قاعدة البيانات ويرجعها JSON
-export async function GET(request: Request) {
-  const session = await auth.api.getSession({ headers: request.headers });
-  // جلب بيانات المستخدم والجدول من قاعدة البيانات
-  const schedule = await db.select().from(scheduleEntry)
-    .where(eq(scheduleEntry.academicYear, user.academicYear));
-  return NextResponse.json({ schedule });
+// app/api/teacher/assignments/route.ts (POST) — مبسّط
+const session = await auth.api.getSession({ headers: await headers() });
+if (!session?.user || session.user.role !== "teacher") {
+  return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
 }
+// التحقق من ملكية المادة قبل إنشاء الوظيفة — وليس فقط التحقق من الدور
+const [owned] = await db.select().from(course)
+  .where(and(eq(course.id, courseId), eq(course.teacherId, session.user.id)));
+if (!owned) return NextResponse.json({ error: "غير موجود" }, { status: 404 });
 ```
-
-ثم في الواجهة يتم عرض البيانات داخل مكونات مثل `WeeklySchedule.tsx` و`DailySchedule.tsx`.
 
 ---
 
 ## 3. كيف يتم إنشاء المايغريشنز في المشروع
 
-### التقنية المستخدمة: Drizzle ORM
+المشروع يعتمد أسلوبين متكاملين للمايغريشن:
 
-يستخدم المشروع **Drizzle ORM** للتعامل مع قاعدة البيانات. Drizzle هو ORM خفيف وسريع يعمل مع TypeScript بشكل ممتاز.
+### أ) سكريبتات مايغريشن يدوية عبر `node:sqlite` (الأسلوب الأساسي فعلياً)
 
-### ملف إعداد Drizzle
+عند تعديل `lib/db/schema.ts` بجدول أو عمود جديد، يُضاف سكريبت جديد `scripts/migrate-<اسم-الميزة>.mjs` يستخدم `node:sqlite` مباشرة (بدون Drizzle)، ويكون **قابلاً لإعادة التشغيل بأمان (idempotent)**: يتحقق من وجود الجدول/العمود قبل إنشائه (`CREATE TABLE IF NOT EXISTS`, فحص `PRAGMA table_info` قبل `ALTER TABLE ADD COLUMN`). يُستدعى هذا السكريبت في نهاية `scripts/setup-db.mjs`، بحيث يعمل نفس الأمر (`npm run db:setup`) بأمان سواء كانت قاعدة البيانات جديدة تماماً أو قديمة تحتوي بيانات فعلية — دون أي فقدان بيانات.
 
-**الملف:** `drizzle.config.ts` (في جذر المشروع)
+المايغريشنز الحالية:
+- `migrate-performance-indexes.mjs` — فهارس أُضيفت أثناء مراجعة الأداء
+- `migrate-upload-security.mjs` — ينشئ جدول `upload` وفهارسه لدعم نظام رفع الملفات الآمن
+
+### ب) Drizzle Kit (أدوات مساعدة أثناء التطوير)
+
+**الملف:** `drizzle.config.ts`
 
 ```typescript
-// drizzle.config.ts
 export default {
-  schema: './lib/db/schema.ts',      // مسار ملف الـ Schema
-  out: './drizzle',                   // مجلد ملفات الـ migrations
-  dialect: 'sqlite',                  // نوع قاعدة البيانات
-  dbCredentials: {
-    url: process.env.DATABASE_URL,    // مسار ملف SQLite
-  },
+  schema: './lib/db/schema.ts',
+  out: './drizzle',
+  dialect: 'sqlite',
+  dbCredentials: { url: process.env.DATABASE_URL },
 };
 ```
 
-### ملف الـ Schema (تعريف الجداول)
-
-**الملف:** `lib/db/schema.ts`
-
-هذا الملف يحتوي على تعريف كامل لكل جداول قاعدة البيانات باستخدام Drizzle:
-
-```typescript
-// lib/db/schema.ts - مثال على تعريف جدول الجدول الدراسي
-import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core';
-
-export const scheduleEntry = sqliteTable('schedule_entry', {
-  id:           text('id').primaryKey(),
-  courseId:     text('course_id').references(() => course.id),
-  teacherId:    text('teacher_id').references(() => user.id),
-  assistantId:  text('assistant_id').references(() => user.id),
-  dayOfWeek:    text('day_of_week'),      // 'sunday', 'monday', ...
-  startTime:    text('start_time'),       // '08:00'
-  endTime:      text('end_time'),         // '10:00'
-  room:         text('room'),
-  academicYear: text('academic_year'),    // '2024-2025'
-  semester:     text('semester'),         // '1' أو '2'
-  classSection: text('class_section'),    // 'A', 'B', ...
-});
-```
-
-### أوامر الـ Migration المتاحة
-
-هذه الأوامر معرّفة في `package.json` تحت `scripts`:
-
 | الأمر | الوصف |
 |-------|-------|
-| `npm run db:generate` | توليد ملفات migration جديدة بناءً على التغييرات في schema.ts |
-| `npm run db:migrate` | تطبيق ملفات migration المولّدة على قاعدة البيانات |
-| `npm run db:push` | دفع التغييرات مباشرة إلى قاعدة البيانات دون توليد ملفات migration |
-| `npm run db:studio` | فتح واجهة بصرية لاستعراض قاعدة البيانات |
-| `npm run db:setup` | تهيئة قاعدة البيانات (يشغّل scripts/setup-db.mjs) |
-| `npm run db:seed` | تعبئة قاعدة البيانات ببيانات اختبارية (يشغّل scripts/seed.mjs) |
-
-### سير عمل إنشاء Migration جديد
-
-عند إضافة جدول جديد أو تعديل جدول موجود في `lib/db/schema.ts`:
-
-```bash
-# الخطوة 1: توليد ملف migration
-npm run db:generate
-
-# الخطوة 2: تطبيق الـ migration على قاعدة البيانات
-npm run db:migrate
-```
-
-أو عند التطوير السريع (بدون ملفات migration):
-
-```bash
-npm run db:push
-```
+| `npm run db:generate` | توليد ملفات migration بناءً على `schema.ts` |
+| `npm run db:migrate` | تطبيق ملفات migration المولّدة |
+| `npm run db:push` | دفع التغييرات مباشرة (تطوير سريع) |
+| `npm run db:studio` | واجهة بصرية لاستعراض قاعدة البيانات |
+| `npm run db:setup` | **الأمر المعتمَد فعلياً** — ينشئ كل الجداول ثم يشغّل كل `migrate-*.mjs` |
+| `npm run db:seed` | تعبئة بيانات اختبارية |
 
 ---
 
@@ -235,83 +141,66 @@ npm run db:push
 
 ### تعريف رابط قاعدة البيانات
 
-رابط قاعدة البيانات يُوضع في ملف البيئة **`.env.local`** في جذر المشروع:
-
 ```env
 # .env.local
 DATABASE_URL=sqlite.db
-BETTER_AUTH_SECRET=GyEOvvGh8oUk2xfx0/2iU7FuTL3WC3dX0SdFp6K0S9E=
+BETTER_AUTH_SECRET=<32+ حرف عشوائي>
 BETTER_AUTH_URL=http://localhost:3000
 NEXT_PUBLIC_APP_URL=http://localhost:3000
+EMAIL_PROVIDER=console
+RESEND_API_KEY=
+EMAIL_FROM="University Portal <noreply@example.com>"
+DEBUG_PERF=
 ```
 
-`DATABASE_URL=sqlite.db` يشير إلى ملف SQLite موجود في جذر المشروع باسم `sqlite.db`.
-
-### ملف إنشاء Client قاعدة البيانات
+### ملف إنشاء اتصال قاعدة البيانات
 
 **الملف:** `lib/db/index.ts`
 
-هذا الملف هو نقطة الاتصال الرئيسية بقاعدة البيانات:
+> **تصحيح مهم:** المشروع **لا يستخدم** `better-sqlite3` — بل يستخدم وحدة Node.js المدمجة `node:sqlite` (`DatabaseSync`)، عبر سائق (driver) مخصَّص من نوع `sqlite-proxy` الخاص بـ Drizzle. هذا يعني عدم الحاجة لأي حزمة SQLite خارجية على الإطلاق.
 
 ```typescript
-// lib/db/index.ts
-import { drizzle } from 'drizzle-orm/better-sqlite3';
-import Database from 'better-sqlite3';
+// lib/db/index.ts (مبسّط)
+import { DatabaseSync } from "node:sqlite";
+import { drizzle } from "drizzle-orm/sqlite-proxy";
 
-const sqlite = new Database(process.env.DATABASE_URL!);
+const sqlite = new DatabaseSync(process.env.DATABASE_URL ?? "sqlite.db");
+sqlite.exec("PRAGMA journal_mode = WAL");
+sqlite.exec("PRAGMA foreign_keys = ON");
+sqlite.exec("PRAGMA busy_timeout = 5000");
+sqlite.exec("PRAGMA synchronous = NORMAL");
 
-export const db = drizzle(sqlite);
+export const db = drizzle(async (sql, params, method) => { /* ... تنفيذ عبر DatabaseSync ... */ });
 ```
 
-يُنشئ هذا الكود اتصالاً بملف SQLite ويُصدّر كائن `db` الذي يستخدمه كامل الباك إند.
+الاتصال مخزَّن كنسخة وحيدة (singleton) على `globalThis` بحيث لا يُعاد إنشاؤه مع كل Hot-Module-Reload أثناء التطوير.
 
 ### كيف يستخدم الباك إند هذا الاتصال
 
-في كل ملف API Route يتم استيراد `db` من `lib/db/index.ts`:
-
 ```typescript
-// مثال من app/api/student/schedule/route.ts
+// مثال من app/api/student/dashboard/schedule/route.ts
 import { db } from '@/lib/db';
-import { scheduleEntry, course, user } from '@/lib/db/schema';
+import { scheduleEntry, course } from '@/lib/db/schema';
 import { eq, and } from 'drizzle-orm';
 
-export async function GET(request: Request) {
-  // استعلام من قاعدة البيانات
+export async function GET() {
   const schedule = await db
     .select()
     .from(scheduleEntry)
     .innerJoin(course, eq(scheduleEntry.courseId, course.id))
-    .where(
-      and(
-        eq(scheduleEntry.academicYear, '2024-2025'),
-        eq(scheduleEntry.classSection, 'A')
-      )
-    );
-
+    .where(and(
+      eq(scheduleEntry.academicYear, user.academicYear),
+      eq(scheduleEntry.classSection, user.classSection),
+    ));
   return Response.json({ schedule });
 }
 ```
 
-### الملفات التي يتم فيها الاتصال بقاعدة البيانات
-
-| الملف | الاستخدام |
-|-------|-----------|
-| `lib/db/index.ts` | إنشاء اتصال Drizzle الرئيسي |
-| `lib/auth.ts` | اتصال better-auth بقاعدة البيانات |
-| `app/api/admin/schedule-generator/route.ts` | توليد الجداول |
-| `app/api/student/dashboard/route.ts` | لوحة تحكم الطالب |
-| `app/api/teacher/availability/route.ts` | إدارة أوقات الفراغ |
-| `app/api/*/route.ts` (جميع ملفات API) | كل عملية CRUD |
-
 ### التحقق من نجاح الاتصال
-
-عند تشغيل الخادم، إذا كان ملف `sqlite.db` موجوداً وصحيحاً، يبدأ الاتصال تلقائياً. يمكن التحقق من الاتصال عبر:
 
 ```bash
 npm run db:studio
 ```
-
-الذي يفتح واجهة بصرية (Drizzle Studio) تُظهر كل الجداول والبيانات الموجودة.
 
 ---
 
@@ -320,196 +209,138 @@ npm run db:studio
 | المكتبة | الاستخدام |
 |--------|-----------|
 | `next` (v16.2.3) | إطار العمل الأساسي — App Router، API Routes، Server Components |
-| `react` (v19.2.4) | بناء واجهات المستخدم التفاعلية |
-| `react-dom` (v19.2.4) | ربط React بشجرة DOM المتصفح |
-| `typescript` | الكتابة الصارمة للأنواع لتجنب الأخطاء في وقت التطوير |
-| `drizzle-orm` (v0.45.2) | ORM للتعامل مع قاعدة البيانات بطريقة آمنة وسريعة |
-| `drizzle-kit` | أدوات CLI لتوليد وتطبيق الـ migrations |
-| `better-sqlite3` | مشغّل SQLite سريع لـ Node.js |
-| `better-auth` (v1.6.13) | نظام المصادقة وإدارة الجلسات وتسجيل الدخول |
-| `tailwindcss` (v4) | إطار CSS مرن لتصميم الواجهات |
-| `react-hook-form` (v7.75.0) | إدارة نماذج الإدخال والتحقق منها |
-| `shadcn/ui` | مكونات UI جاهزة مبنية على Radix UI |
-| `lucide-react` | مكتبة أيقونات SVG لـ React |
-| `zod` | التحقق من صحة البيانات وتعريف الـ schemas |
-| `@radix-ui/*` | مكونات واجهة أولية قابلة للوصول (Accessibility) |
-| `class-variance-authority` | إدارة تنوعات أنماط CSS |
-| `clsx` | دمج أسماء CSS classes بشكل مشروط |
+| `react` / `react-dom` (v19.2.4) | بناء واجهات المستخدم التفاعلية |
+| `typescript` | كتابة صارمة للأنواع — لا يوجد `ignoreBuildErrors`، البناء يفشل عند وجود أخطاء أنواع فعلية |
+| `drizzle-orm` (v0.45.2) | ORM للتعامل مع قاعدة البيانات |
+| `drizzle-kit` | أدوات CLI لتوليد/تطبيق المايغريشن (استخدام مساعد أثناء التطوير فقط) |
+| `better-auth` (v1.6.13) | نظام المصادقة، الجلسات، تسجيل الدخول، استعادة كلمة المرور |
+| `tailwindcss` (v4) + `shadcn/ui` | التصميم |
+| `react-hook-form` | إدارة النماذج |
+| `lucide-react` | أيقونات SVG |
+| `class-variance-authority` / `clsx` / `tailwind-merge` | إدارة أنماط CSS الشرطية |
+| `radix-ui` | مكوّنات UI أولية قابلة للوصول |
+
+> **تصحيح:** لا تُستخدم `better-sqlite3` (المشروع يعتمد `node:sqlite` المدمجة في Node.js v22.5+) ولا `zod` — التحقق من صحة المدخلات يتم يدوياً في كل نقطة API/طبقة خدمة، وقد رُوجعت هذه التحققات بالكامل أثناء المراجعة الأمنية الأخيرة بدلاً من استبدالها بمكتبة تحقق مخططات.
 
 ---
 
-## 6. نظام الجدول الدراسي
+## 6. النموذج الأكاديمي الموحَّد (السنة، الشعبة، التخصص)
+
+**هذا هو التصحيح الأهم في هذا التوثيق مقارنة بالنسخة السابقة.** لا تُخزَّن أي نصوص عربية كقيم فعلية في قاعدة البيانات — النموذج القانوني معرَّف في `lib/academic.ts` ويُستخدم بشكل متطابق في كل مكان (تسجيل الطالب، إنشاء المواد، توليد الجدول، توجيه الطلبات، استهداف الإعلانات).
+
+| الحقل | القيم الفعلية المخزَّنة | كيف تُعرَض بالعربية |
+|---|---|---|
+| `academicYear` | `"1"`, `"2"`, `"3"`, `"4"`, `"5"` | `getAcademicYearLabel(year)` → "السنة الأولى" … "السنة الخامسة" |
+| `classSection` | `"A"`, `"B"`, `"C"` | تُعرض كما هي |
+| `specialization` | `"software"`, `"networks"`, أو `null` | تُعرض "برمجيات"/"شبكات"؛ `null` دائماً للسنتين 1 و2 |
+| `semester` | `"1"`, `"2"` | |
+
+`requiresSpecialization(year)` تُرجع `true` للسنوات 3، 4، 5 فقط. المشرفون مرتبطون بسنة واحدة (وتخصص واحد للسنوات 3-5)؛ طلبات الطلاب تُوجَّه تلقائياً (`lib/requests-service.ts`) إلى المشرف المطابق تماماً لسنة/تخصص الطالب مقدّم الطلب. استهداف الإعلانات والوظائف يمرّ عبر نفس دوال الحل المركزية في `lib/audience.ts` (`resolveAudienceStudentIds`, `resolveStudentIdsForCourse`)، بحيث يوجد منطق مطابقة النطاق في مكان واحد فقط دون تكرار.
+
+---
+
+## 7. نظام رفع الملفات (جديد بالكامل — أُضيف أثناء المراجعة الأمنية)
+
+كل رفع يمر عبر `POST /api/upload` مع حقل `category` إلزامي، ولا شيء يُوثَق من العميل عدا البايتات الفعلية للملف نفسه:
+
+| الفئة | الأدوار المسموحة | الأنواع المسموحة | الحد الأقصى |
+|---|---|---|---|
+| `avatar` | الجميع | PNG, JPEG | 2 ميجابايت |
+| `lecture` | أستاذ، مساعد | PDF, DOC/DOCX, ZIP, TXT | 20 ميجابايت |
+| `material` | أستاذ، مساعد | نفسها | 20 ميجابايت |
+| `assignment_prompt` | أستاذ، مساعد | نفسها | 20 ميجابايت |
+| `assignment_submission` | طالب فقط | نفسها | 20 ميجابايت |
+
+آليات الحماية (`lib/uploads.ts`, `lib/uploads-service.ts`):
+
+1. **فحص المحتوى الفعلي (magic bytes):** لا يُوثَق `file.type` المُعلَن ولا امتداد الاسم — تُفحص البايتات الأولى مقابل توقيعات معروفة (PNG، JPEG، `%PDF-`، ZIP، MZ/PE للتنفيذيات)، ويُرفض أي ملف بايتاته الفعلية لا تطابق نوعاً مسموحاً بالفئة.
+2. **أسماء ملفات آمنة:** يُولَّد اسم عشوائي جديد مع امتداد مُشتق من النوع المُتحقَّق منه فعلياً — لا يُستخدم اسم الملف الأصلي إطلاقاً في بناء مسار الملف (لا ثغرة اجتياز مسار Path Traversal).
+3. **تحقق الملكية عبر `claimUpload`:** رفع ملف يُسجَّله فقط في جدول `upload` بحالة "غير مرتبط" (`attachedAt = null`). لا يصبح الملف صالحاً للاستخدام إلا عندما **نفس الرافع** يربط رابطه بسجل حقيقي (محاضرة، ملف مادة، وظيفة، تسليم) **من نفس الفئة** بالضبط — عبر استدعاء `claimUpload(userId, url, category)` قبل الحفظ. هذا يمنع أي مستخدم من تعديل رابط/معرّف يدوياً لسرقة ملف مستخدم آخر، ويمنع إعادة استخدام ملف رُفع لفئة (مثلاً محاضرة) كفئة أخرى (مثلاً صورة شخصية).
+4. **مسار مخصص للصور الشخصية:** `POST`/`DELETE /api/profile/avatar` بدلاً من `authClient.updateUser({ image })`، لأن نقطة التحديث العامة في Better Auth لا تتحقق من ملكية الملفات المرفوعة لحقول عشوائية مثل الصورة.
+5. **منع تنفيذ محتوى فعّال:** رأس `X-Content-Type-Options: nosniff` على كل استجابات `/uploads/`، ولا يُسمح بأي نوع MIME قابل للتنفيذ (HTML، SVG، سكربتات) ضمن أي فئة.
+6. **تنظيف الملفات المهجورة:** `npm run uploads:cleanup` يحذف الملفات/السجلات التي لم تُربَط بأي سجل خلال فترة زمنية معيَّنة (افتراضياً 24 ساعة).
+
+---
+
+## 8. نظام الجدول الدراسي
 
 ### الهدف من النظام
 
-نظام الجدول الدراسي هو **القلب المحوري** للمشروع. يهدف إلى:
-- توليد جداول دراسية أسبوعية تلقائياً بناءً على أوقات فراغ الأساتذة
-- عرض الجدول لكل طرف (طالب، دكتور، مشرف، مساعد) حسب صلاحياته
+- توليد جداول دراسية أسبوعية تلقائياً بناءً على أوقات فراغ الأساتذة والمساعدين
+- عرض الجدول لكل طرف حسب صلاحياته ونطاقه (سنة/شعبة/تخصص)
 - كشف التعارضات الزمنية تلقائياً
 
-### جداول قاعدة البيانات المرتبطة بالجدول الدراسي
+### جداول قاعدة البيانات المرتبطة
 
-**الجدول الأول: `schedule_entry`** — تخزين حصص الجدول
+**`schedule_entry`** — صفوف الجدول: `id`, `courseId`, `teacherId`, `assistantId` (اختياري), `dayOfWeek`, `startTime`, `endTime`, `room`, `academicYear`, `semester`, `classSection`.
 
-```typescript
-// lib/db/schema.ts
-export const scheduleEntry = sqliteTable('schedule_entry', {
-  id:           text('id').primaryKey(),
-  courseId:     text('course_id').references(() => course.id),
-  teacherId:    text('teacher_id').references(() => user.id),
-  assistantId:  text('assistant_id'),           // اختياري
-  dayOfWeek:    text('day_of_week'),             // 'sunday' إلى 'thursday'
-  startTime:    text('start_time'),              // '08:00'
-  endTime:      text('end_time'),                // '10:00'
-  room:         text('room'),                    // رقم القاعة
-  academicYear: text('academic_year'),           // '2024-2025'
-  semester:     text('semester'),               // '1' أو '2'
-  classSection: text('class_section'),           // 'A', 'B', 'C'
-});
-```
+**`availability`** — أوقات فراغ الأساتذة/المساعدين: `id`, `userId`, `dayOfWeek`, `startTime`, `endTime`.
 
-**الجدول الثاني: `availability`** — تخزين أوقات فراغ الأساتذة
-
-```typescript
-export const availability = sqliteTable('availability', {
-  id:        text('id').primaryKey(),
-  userId:    text('user_id').references(() => user.id),
-  dayOfWeek: text('day_of_week'),
-  startTime: text('start_time'),
-  endTime:   text('end_time'),
-});
-```
-
-### خوارزمية توليد الجدول التلقائي
+### خوارزمية التوليد
 
 **الملف:** `app/api/admin/schedule-generator/route.ts`
 
-تعمل الخوارزمية على النحو التالي:
+1. جلب أوقات فراغ الأساتذة والمساعدين من جدول `availability`
+2. جلب المقررات المطلوب جدولتها (حسب السنة/الفصل/الشعبة المختارة، أو كل المواد النشطة)
+3. محاولة تعيين كل مقرر في أول فترة زمنية متاحة للأستاذ المسؤول، مع كشف التعارض مع صفوف موجودة مسبقاً
+4. محاولة تعيين مساعد تدريس (إن وُجد) لنفس الفترة
+5. إرجاع الجدول المقترح مع قائمة المقررات التي تعذّر جدولتها وسبب ذلك
+6. الحفظ الفعلي في `schedule_entry` يتم داخل معاملة قاعدة بيانات واحدة (`db.transaction`) بعد موافقة المدير
 
-1. **جلب أوقات فراغ الأساتذة** من جدول `availability`
-2. **جلب قائمة المقررات** المراد جدولتها مع معلومات أساتذتها
-3. **محاولة تعيين كل مقرر** في أول slot زمني متاح للأستاذ المسؤول
-4. **كشف التعارضات:** التحقق من عدم تعارض الـ slot مع حصص موجودة مسبقاً
-5. **محاولة تعيين مساعد تدريس** (إن وُجد) في نفس الـ slot
-6. **إرجاع الجدول المقترح** مع قائمة المقررات التي لم يمكن جدولتها وسبب ذلك
-7. **الحفظ الاختياري** في قاعدة البيانات عند موافقة المدير
+### عرض الجدول
 
-### عرض الجدول في الواجهة
-
-**المكونات المسؤولة:**
-
-| المكون | الملف | الوظيفة |
-|--------|-------|---------|
-| `WeeklySchedule` | `components/WeeklySchedule.tsx` | عرض الجدول كاملاً (الأحد–الخميس) |
-| `DailySchedule` | `components/DailySchedule.tsx` | عرض حصص يوم محدد |
-
-**عرض الأيام:** الأحد، الاثنين، الثلاثاء، الأربعاء، الخميس (أسبوع العمل الإسلامي)
-
-### عمليات CRUD على الجدول الدراسي
+**المكوّن المسؤول:** `components/schedule/timetable.tsx` — مكوّن موحَّد واحد (وليس مكوّنين منفصلين كما في نسخة سابقة من هذا التوثيق) يُستخدم من كل الأدوار، بوضعي عرض أسبوعي ويومي.
 
 | العملية | الملف المسؤول | الطرف |
 |---------|--------------|-------|
-| **إنشاء الجدول** | `app/api/admin/schedule-generator/route.ts` (POST) | المدير |
-| **عرض الجدول** | `app/api/student/schedule/route.ts` (GET) | الطالب |
-| **عرض الجدول** | `app/api/teacher/schedule/route.ts` (GET) | الدكتور |
-| **عرض الجدول** | `app/api/supervisor/schedule/route.ts` (GET) | المشرف |
-| **عرض الجدول** | `app/api/assistant/schedule/route.ts` (GET) | المساعد |
-| **إدارة الفراغ** | `app/api/teacher/availability/route.ts` (GET/POST/DELETE) | الدكتور |
-| **إدارة الفراغ** | `app/api/assistant/availability/route.ts` (GET/POST/DELETE) | المساعد |
-
-### تدفق بيانات الجدول الدراسي
-
-```
-1. الدكتور يُضيف أوقات فراغه عبر /teacher/availability
-        ↓
-2. الطلب يُرسَل إلى POST /api/teacher/availability
-        ↓
-3. يُحفظ في جدول availability في SQLite
-        ↓
-4. المدير يطلب توليد الجدول من /admin/schedule-generator
-        ↓
-5. الخوارزمية تجلب availability لكل أستاذ وتولّد الجدول
-        ↓
-6. الجدول المقترح يُعرض للمدير للمراجعة والموافقة
-        ↓
-7. عند الحفظ، تُكتب السجلات في جدول schedule_entry
-        ↓
-8. الطالب يفتح /student/schedule ← يُرسَل GET /api/student/schedule
-        ↓
-9. الباك إند يقرأ schedule_entry ويُرجع الجدول مُرتّباً
-        ↓
-10. الواجهة تعرضه في مكون WeeklySchedule.tsx
-```
+| توليد/نشر الجدول | `app/api/admin/schedule-generator/route.ts`, `app/api/admin/schedule/route.ts` | المدير |
+| عرض الجدول | `app/api/student/schedule/route.ts` | الطالب |
+| عرض الجدول | `app/api/teacher/schedule/route.ts` | الأستاذ |
+| عرض الجدول | `app/api/assistant/schedule/route.ts` | المساعد |
+| عرض الجدول | `app/api/supervisor/schedule/route.ts` | المشرف (ضمن نطاق سنته) |
+| إدارة الفراغ | `app/api/teacher/availability/route.ts`, `app/api/assistant/availability/route.ts` | الأستاذ/المساعد |
 
 ---
 
-## 7. مخطط مبسط لتدفق البيانات
+## 9. مخطط مبسّط لتدفق البيانات
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                        USER INTERFACE (React)                           │
-│  app/student/schedule/page.tsx  |  components/WeeklySchedule.tsx       │
-│                                                                         │
-│  • صفحات Next.js (Server/Client Components)                             │
-│  • المستخدم يتفاعل مع الواجهة (نقر، إدخال بيانات، إرسال نماذج)        │
-└───────────────────────────────┬─────────────────────────────────────────┘
+│                        USER INTERFACE (React)                            │
+│  app/student/dashboard/schedule/page.tsx | components/schedule/timetable │
+└───────────────────────────────┬───────────────────────────────────────────┘
                                 │  fetch('/api/student/schedule')
-                                │  HTTP Request (GET / POST / PUT / DELETE)
                                 ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                   API ROUTES / SERVER ACTIONS (Next.js)                  │
-│  app/api/student/schedule/route.ts                                      │
-│                                                                         │
-│  • استقبال الطلب والتحقق من هوية المستخدم (better-auth)                 │
-│  • التحقق من صلاحيات الوصول (Role-Based)                                │
-│  • التحقق من صحة البيانات المُدخلة (zod)                                │
-│  • بناء الاستعلام المناسب لقاعدة البيانات                               │
-└───────────────────────────────┬─────────────────────────────────────────┘
-                                │  db.select().from(scheduleEntry).where(...)
-                                │  Drizzle ORM Query
+│                   API ROUTES (Next.js) — غلاف رقيق                        │
+│  app/api/student/schedule/route.ts                                       │
+│  • حلّ الجلسة عبر auth.api.getSession()                                    │
+│  • تفويض الدور والنطاق (سنة/شعبة/تخصص) — من الجلسة، ليس من العميل        │
+└───────────────────────────────┬───────────────────────────────────────────┘
+                                │  استدعاء دالة من طبقة الخدمة (lib/*-service.ts)
                                 ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                    DATABASE CLIENT (Drizzle ORM)                        │
-│  lib/db/index.ts                                                        │
-│                                                                         │
-│  • تحويل استعلام Drizzle إلى SQL خام                                    │
-│  • إرسال الاستعلام إلى قاعدة البيانات                                   │
-│  • استقبال النتائج وإعادة تحويلها إلى كائنات TypeScript                │
-└───────────────────────────────┬─────────────────────────────────────────┘
-                                │  SQL Query
+│                 طبقة الخدمة + Drizzle ORM (lib/db/index.ts)                │
+│  • منطق تجاري قابل للاختبار مباشرة (node --test) دون تشغيل خادم           │
+│  • تحويل الاستعلام إلى SQL عبر سائق sqlite-proxy                          │
+└───────────────────────────────┬───────────────────────────────────────────┘
+                                │  SQL عبر node:sqlite (DatabaseSync)
                                 ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                        DATABASE (SQLite)                                │
-│  sqlite.db  |  lib/db/dev.db                                            │
-│                                                                         │
-│  • تخزين كل بيانات التطبيق (مستخدمون، جداول، مقررات، إلخ)             │
-│  • تنفيذ استعلامات SQL وإرجاع النتائج                                   │
+│                        DATABASE (SQLite)                                  │
+│  sqlite.db  (WAL mode, foreign_keys=ON)                                   │
 └─────────────────────────────────────────────────────────────────────────┘
-
-التدفق العكسي (استجابة البيانات):
-Database → Drizzle Client → JSON Response → React Component → عرض للمستخدم
 ```
 
-### شرح كل خطوة:
+---
 
-1. **User Interface:** المستخدم يفتح صفحة الجدول؛ React ترسل طلب `fetch` إلى `/api/student/schedule`.
-2. **API Route:** ملف `route.ts` يستقبل الطلب، يتحقق من الجلسة، يبني الاستعلام.
-3. **Database Client:** Drizzle يحوّل الاستعلام إلى SQL ويرسله لقاعدة البيانات.
-4. **Database:** SQLite تُنفّذ الاستعلام وترجع الصفوف المطلوبة.
-5. **الاستجابة:** تسير البيانات بالعكس حتى تصل واجهة React وتعرضها.
+## 10. التوثيق الكامل للتثبيت، حسابات الاختبار، والاختبارات
+
+انظر [`README.md`](../README.md) (القسم العربي في نهاية الملف) للتفاصيل الكاملة والمُحدَّثة حول: خطوات التثبيت، متغيرات البيئة، أوامر المايغريشن، حسابات الاختبار المولَّدة من `db:seed` (بما فيها حسابا السنة الخامسة `student5@test.com`/`supervisor5@test.com`)، إعداد استعادة كلمة المرور في بيئة التطوير، قيود رفع الملفات، وأوامر تشغيل الاختبارات (`npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`).
 
 ---
 
-## 8. خلاصة
+## 11. خلاصة
 
-يُمثّل هذا المشروع نموذجاً متكاملاً لتطبيق ويب حديث يجمع بسلاسة بين الفرونت إند والباك إند وقاعدة البيانات ضمن بنية موحّدة.
+يُمثّل هذا المشروع نموذجاً متكاملاً لتطبيق ويب حديث يجمع الفرونت إند والباك إند وقاعدة البيانات ضمن بنية Next.js موحَّدة، مع نموذج نطاق أكاديمي مركزي (سنة/شعبة/تخصص) لا يُخزَّن كنص عربي أبداً، وطبقة خدمة (`lib/*-service.ts`) قابلة للاختبار مستقلة عن سياق طلب Next.js، ونظام رفع ملفات مبني على فحص محتوى فعلي وتحقق ملكية صريح بدلاً من الثقة بأي بيانات قادمة من العميل. تمت مراجعة كامل المشروع أمنياً (المصادقة، الصلاحيات، سلامة البيانات، البناء والأنواع) ويوثّق `README.md` النتائج والقيود المتبقية بالتفصيل.
 
-**على صعيد الفرونت إند**، يستخدم المشروع React 19 مع Next.js App Router لبناء واجهات تفاعلية سريعة تدعم اللغة العربية واتجاه RTL، مع مكتبة shadcn/ui وTailwind CSS لتصميم احترافي ومتسق.
-
-**على صعيد الباك إند**، تُوفّر API Routes في Next.js نقاطَ نهاية خادم قابلة للتوسع، تتحقق من هوية المستخدم عبر مكتبة better-auth، وتُطبّق نظام صلاحيات متعدد الأدوار يحمي كل مسار حسب دور المستخدم.
-
-**على صعيد قاعدة البيانات**، يوفّر Drizzle ORM مع SQLite حلاً خفيفاً وسريعاً يتيح تعريف الجداول بلغة TypeScript وتوليد الـ migrations تلقائياً، مما يُقلّل الأخطاء ويُسرّع التطوير.
-
-**على صعيد نظام الجدول الدراسي**، يُجسّد المشروع خوارزمية ذكية لتوليد الجداول تلقائياً بناءً على أوقات فراغ الأساتذة والمساعدين مع كشف التعارضات، ويعرضها لكل طرف معني بصلاحياته الخاصة — من الطالب الذي يرى جدوله الأسبوعي إلى المدير الذي يُدير دورة حياة الجدول كاملاً.
-
----

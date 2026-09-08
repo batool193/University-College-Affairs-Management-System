@@ -3,7 +3,16 @@
 import { useEffect, useState } from "react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/shared/page-header";
 import { getArabicDayLabel } from "@/lib/constants";
+import {
+  ACADEMIC_YEARS,
+  SEMESTERS,
+  CLASS_SECTIONS,
+  getAcademicYearLabel,
+  getSemesterLabel,
+  getClassSectionLabel,
+} from "@/lib/academic";
 
 type CourseOption = { id: string; name: string; code: string | null; teacherId: string };
 
@@ -17,6 +26,7 @@ type ProposedEntry = {
   dayOfWeek: string;
   startTime: string;
   endTime: string;
+  room: string | null;
 };
 
 type Unscheduled = { courseId: string; courseName: string; reason: string };
@@ -47,16 +57,12 @@ export default function ScheduleGeneratorPage() {
   const [saveError, setSaveError] = useState("");
 
   useEffect(() => {
-    const DEFAULT_YEARS = ["السنة الأولى", "السنة الثانية", "السنة الثالثة", "السنة الرابعة"];
-    const DEFAULT_SEMESTERS = ["1", "2"];
-    const DEFAULT_SECTIONS = ["A", "B", "C"];
-
-    setYears(DEFAULT_YEARS);
-    setSemesters(DEFAULT_SEMESTERS);
-    setSections(DEFAULT_SECTIONS);
-    setAcademicYear(DEFAULT_YEARS[0]);
-    setSemester(DEFAULT_SEMESTERS[0]);
-    setClassSection(DEFAULT_SECTIONS[0]);
+    setYears([...ACADEMIC_YEARS]);
+    setSemesters([...SEMESTERS]);
+    setSections([...CLASS_SECTIONS]);
+    setAcademicYear(ACADEMIC_YEARS[0]);
+    setSemester(SEMESTERS[0]);
+    setClassSection(CLASS_SECTIONS[0]);
     setLoadingOptions(false);
   }, []);
 
@@ -112,6 +118,10 @@ export default function ScheduleGeneratorPage() {
     }
   };
 
+  const setEntryRoom = (index: number, room: string) => {
+    setEntries((prev) => prev.map((e, i) => (i === index ? { ...e, room: room || null } : e)));
+  };
+
   const handleSave = async () => {
     setSaveError("");
     setSaving(true);
@@ -119,7 +129,13 @@ export default function ScheduleGeneratorPage() {
       const res = await fetch("/api/admin/schedule-generator?save=true", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ academicYear, semester, classSection, courseIds: selectedCourseIds }),
+        body: JSON.stringify({
+          academicYear, semester, classSection,
+          entries: entries.map((e) => ({
+            courseId: e.courseId, dayOfWeek: e.dayOfWeek, startTime: e.startTime, endTime: e.endTime,
+            teacherId: e.teacherId, assistantId: e.assistantId, room: e.room,
+          })),
+        }),
       });
       const data = await res.json();
       if (!res.ok) { setSaveError(data.error ?? "حدث خطأ أثناء الحفظ"); return; }
@@ -131,10 +147,11 @@ export default function ScheduleGeneratorPage() {
 
   return (
     <div dir="rtl" className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-blue-900">توليد البرنامج الدراسي</h1>
-        <p className="text-gray-600 text-sm mt-1">يتم توليد البرنامج تلقائياً بناءً على أوقات توفر الدكاترة والمعيدين.</p>
-      </div>
+      <PageHeader
+        title="توليد البرنامج الدراسي"
+        description="يتم توليد البرنامج تلقائياً بناءً على أوقات توفر الدكاترة والمعيدين. حفظ برنامج جديد لقسم يستبدل بالكامل أي برنامج سابق لنفس السنة والفصل والشعبة."
+        size="md"
+      />
 
       {/* Step 1: Select section */}
       <Card className="shadow-sm">
@@ -155,7 +172,7 @@ export default function ScheduleGeneratorPage() {
                     className="border rounded px-3 py-2 bg-white text-sm min-w-[140px]"
                   >
                     {years.map((y) => (
-                      <option key={y} value={y}>{y}</option>
+                      <option key={y} value={y}>{getAcademicYearLabel(y)}</option>
                   ))}
                   </select>
                 </div>
@@ -168,7 +185,7 @@ export default function ScheduleGeneratorPage() {
                     className="border rounded px-3 py-2 bg-white text-sm min-w-[140px]"
                   >
                     {semesters.map((s) => (
-                      <option key={s} value={s}>{s === "1" ? "الفصل الأول" : s === "2" ? "الفصل الثاني" : s}</option>
+                      <option key={s} value={s}>{getSemesterLabel(s)}</option>
                     ))}
                   </select>
                 </div>
@@ -181,7 +198,7 @@ export default function ScheduleGeneratorPage() {
                     className="border rounded px-3 py-2 bg-white text-sm min-w-[120px]"
                   >
                     {sections.map((s) => (
-                      <option key={s} value={s}>شعبة {s}</option>
+                      <option key={s} value={s}>{getClassSectionLabel(s)}</option>
                   ))}
                   </select>
                 </div>
@@ -262,6 +279,20 @@ export default function ScheduleGeneratorPage() {
               <p className="text-gray-500 text-sm">لا توجد نتائج. تأكد من إضافة أوقات التوفر للدكاترة.</p>
             )}
 
+            {(entries.length > 0 || unscheduled.length > 0) && (
+              <div
+                className={`rounded-lg border p-3 text-sm ${
+                  unscheduled.length === 0
+                    ? "bg-green-50 border-green-200 text-green-800"
+                    : "bg-amber-50 border-amber-200 text-amber-800"
+                }`}
+              >
+                {unscheduled.length === 0
+                  ? `تم جدولة جميع المواد (${entries.length}) دون أي تعارض.`
+                  : `تم جدولة ${entries.length} من ${entries.length + unscheduled.length} مادة — ${unscheduled.length} مادة بحاجة لمراجعة (انظر أدناه).`}
+              </div>
+            )}
+
             {entries.length > 0 && (
               <div>
                 <h3 className="font-semibold text-green-700 mb-3">
@@ -276,6 +307,7 @@ export default function ScheduleGeneratorPage() {
                         <th className="text-right p-3 font-medium">اليوم</th>
                         <th className="text-right p-3 font-medium">الوقت</th>
                         <th className="text-right p-3 font-medium">المعيد</th>
+                        <th className="text-right p-3 font-medium">القاعة (اختياري)</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -289,6 +321,16 @@ export default function ScheduleGeneratorPage() {
                             {e.assistantName
                               ? <span className="text-teal-700 font-medium">{e.assistantName}</span>
                               : <span className="text-gray-400 text-xs">لا يوجد</span>}
+                          </td>
+                          <td className="p-3">
+                            <input
+                              type="text"
+                              value={e.room ?? ""}
+                              onChange={(ev) => setEntryRoom(i, ev.target.value)}
+                              disabled={saved}
+                              placeholder="مثال: قاعة 101"
+                              className="border rounded px-2 py-1 text-sm w-28 disabled:bg-gray-100"
+                            />
                           </td>
                         </tr>
                       ))}
@@ -325,15 +367,17 @@ export default function ScheduleGeneratorPage() {
                   disabled={saving}
                   className="bg-blue-600 hover:bg-blue-700 text-white"
                 >
-                  {saving ? "جاري الحفظ..." : "حفظ البرنامج"}
+                  {saving ? "جاري النشر..." : "نشر البرنامج"}
                 </Button>
-                <p className="text-gray-500 text-xs mt-2">سيتم حفظ البرنامج في قاعدة البيانات ويصبح مرئياً للطلاب والدكاترة.</p>
+                <p className="text-gray-500 text-xs mt-2">
+                  سيستبدل هذا أي برنامج سابق لنفس السنة والفصل والشعبة بالكامل، وسيتم إشعار الطلاب والكادر المتأثر تلقائياً إن كان هناك تغيير فعلي.
+                </p>
               </div>
             )}
 
             {saved && (
               <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
-                <p className="text-green-700 font-medium">تم حفظ البرنامج بنجاح!</p>
+                <p className="text-green-700 font-medium">تم نشر البرنامج بنجاح!</p>
                 <p className="text-green-600 text-sm mt-1">يمكن للطلاب والدكاترة الاطلاع على البرنامج الآن.</p>
               </div>
             )}

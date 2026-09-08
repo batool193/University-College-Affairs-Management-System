@@ -3,17 +3,36 @@
 import { useEffect, useState } from "react";
 import { Eye, Pencil, Trash } from "lucide-react";
 import Link from "next/link";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { toast } from "@/hooks/use-toast";
+import { describeAnnouncementAudience } from "@/lib/audience-display";
 
 type Announcement = {
   id: string;
   title: string;
   content: string;
   createdAt: string | null;
+  targetType: string;
+  targetYear: string | null;
+  targetSection: string | null;
+  targetSemester: string | null;
+  targetSpecialization: string | null;
 };
 
 export default function SupervisorAnnouncementsPage() {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const loadAnnouncements = () =>
     fetch("/api/supervisor/announcements")
@@ -23,10 +42,21 @@ export default function SupervisorAnnouncementsPage() {
 
   useEffect(() => { loadAnnouncements(); }, []);
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("هل أنت متأكد من حذف هذا الإعلان؟")) return;
-    await fetch(`/api/supervisor/announcements/${id}`, { method: "DELETE" });
-    setAnnouncements((prev) => prev.filter((a) => a.id !== id));
+  const handleDelete = async () => {
+    if (!deletingId) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/supervisor/announcements/${deletingId}`, { method: "DELETE" });
+      if (!res.ok) {
+        toast({ title: "تعذر حذف الإعلان", variant: "destructive" });
+        return;
+      }
+      setAnnouncements((prev) => prev.filter((a) => a.id !== deletingId));
+      toast({ title: "تم حذف الإعلان", variant: "success" });
+    } finally {
+      setDeleting(false);
+      setDeletingId(null);
+    }
   };
 
   return (
@@ -51,6 +81,7 @@ export default function SupervisorAnnouncementsPage() {
             <div key={ann.id} className="bg-white border rounded-lg shadow p-4 space-y-3">
               <h2 className="text-lg font-semibold text-blue-900">{ann.title}</h2>
               <p className="text-gray-700 text-sm">{ann.content}</p>
+              <p className="text-xs text-blue-600">{describeAnnouncementAudience(ann)}</p>
               <p className="text-xs text-gray-500">
                 بتاريخ: {ann.createdAt ? new Date(ann.createdAt).toLocaleDateString("ar-SY") : "—"}
               </p>
@@ -69,7 +100,7 @@ export default function SupervisorAnnouncementsPage() {
                   <Pencil size={16} /><span>تعديل</span>
                 </Link>
                 <button
-                  onClick={() => handleDelete(ann.id)}
+                  onClick={() => setDeletingId(ann.id)}
                   className="flex items-center gap-1 text-red-600 hover:text-red-800"
                 >
                   <Trash size={16} /><span>حذف</span>
@@ -79,6 +110,21 @@ export default function SupervisorAnnouncementsPage() {
           ))}
         </div>
       )}
+
+      <AlertDialog open={!!deletingId} onOpenChange={(o) => { if (!o) setDeletingId(null); }}>
+        <AlertDialogContent dir="rtl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>تأكيد الحذف</AlertDialogTitle>
+            <AlertDialogDescription>هل أنت متأكد من حذف هذا الإعلان؟ لا يمكن التراجع عن هذا الإجراء.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex flex-row-reverse gap-2">
+            <AlertDialogCancel disabled={deleting}>إلغاء</AlertDialogCancel>
+            <AlertDialogAction disabled={deleting} onClick={handleDelete} className="bg-red-600 hover:bg-red-700 text-white">
+              {deleting ? "جاري الحذف..." : "حذف"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -3,9 +3,11 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import type { User } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { assignment, assignmentSubmission, course, courseAssistant } from "@/lib/db/schema";
+import { assignment, assignmentSubmission, course, courseAssistant, notification } from "@/lib/db/schema";
 import { eq, inArray, sql, desc, and } from "drizzle-orm";
 import { randomUUID } from "crypto";
+import { claimUpload } from "@/lib/uploads-service";
+import { resolveStudentIdsForCourse } from "@/lib/audience";
 
 function serializeDate(val: Date | number | null | undefined): string | null {
   if (!val) return null;
@@ -75,18 +77,42 @@ export async function POST(req: Request) {
     .where(and(eq(courseAssistant.courseId, courseId), eq(courseAssistant.assistantId, u.id)));
   if (!link) return NextResponse.json({ error: "غير مخول بإضافة وظائف لهذه المادة" }, { status: 403 });
 
+  if (fileUrl) {
+    const owns = await claimUpload(u.id, fileUrl, "assignment_prompt");
+    if (!owns) return NextResponse.json({ error: "الملف المرفق غير صالح" }, { status: 403 });
+  }
+
   const now = new Date();
   const id = randomUUID();
-  await db.insert(assignment).values({
-    id,
-    courseId,
-    title,
-    description: description || null,
-    dueDate: dueDate ? new Date(dueDate) : null,
-    fileUrl: fileUrl || null,
-    createdBy: u.id,
-    createdAt: now,
-    updatedAt: now,
+  const studentIds = await resolveStudentIdsForCourse(courseId);
+
+  await db.transaction(async (tx) => {
+    await tx.insert(assignment).values({
+      id,
+      courseId,
+      title,
+      description: description || null,
+      dueDate: dueDate ? new Date(dueDate) : null,
+      fileUrl: fileUrl || null,
+      createdBy: u.id,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    if (studentIds.length > 0) {
+      await tx.insert(notification).values(
+        studentIds.map((studentId) => ({
+          id: randomUUID(),
+          userId: studentId,
+          title: "وظيفة جديدة",
+          message: `تمت إضافة وظيفة جديدة: ${title}`,
+          type: "new_assignment" as const,
+          read: false,
+          relatedId: id,
+          createdAt: now,
+        }))
+      );
+    }
   });
 
   return NextResponse.json({ ok: true, id });

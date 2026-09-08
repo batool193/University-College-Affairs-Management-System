@@ -9,9 +9,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
-import { authClient } from "@/lib/auth-client";
-import type { AuthUser } from "@/lib/auth-client";
-
 export type Notification = {
   id: string;
   title: string;
@@ -20,10 +17,13 @@ export type Notification = {
   read: boolean;
 };
 
+// Rendered only inside the student layout, which already performed the
+// authoritative session check server-side (see lib/require-role.ts) — there
+// is no need to call authClient.useSession() again here just to learn who's
+// logged in; the notifications API resolves the caller from their own
+// session cookie regardless.
 export default function NotificationBell() {
   const router = useRouter();
-  const { data: session } = authClient.useSession();
-  const user = session?.user as AuthUser | undefined;
 
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
@@ -31,12 +31,11 @@ export default function NotificationBell() {
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   useEffect(() => {
-    if (!user) return;
     fetch("/api/student/notifications")
       .then((r) => r.json())
       .then((d) => setNotifications(d.notifications ?? []))
       .finally(() => setLoading(false));
-  }, [user?.id]);
+  }, []);
 
   const markRead = async (id: string) => {
     setNotifications((prev) =>
@@ -52,7 +51,7 @@ export default function NotificationBell() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="relative cursor-pointer">
-        <Bell className="w-6 h-6 text-gray-700" />
+        <Bell className="w-6 h-6 text-white" />
         {unreadCount > 0 && (
           <span className="absolute -top-1 -right-1 bg-red-600 text-white text-xs rounded-full px-1">
             {unreadCount}

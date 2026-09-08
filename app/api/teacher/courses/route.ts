@@ -3,9 +3,16 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import type { User } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { course, lecture } from "@/lib/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { course } from "@/lib/db/schema";
 import { randomUUID } from "crypto";
+import {
+  isAcademicYear,
+  isSemester,
+  isClassSection,
+  isSpecialization,
+  requiresSpecialization,
+} from "@/lib/academic";
+import { listCoursesForTeacher } from "@/lib/courses-service";
 
 export async function GET() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -14,30 +21,8 @@ export async function GET() {
   }
   const u = session.user as User;
 
-  const courses = await db
-    .select({
-      id: course.id,
-      name: course.name,
-      code: course.code,
-      academicYear: course.academicYear,
-      classSection: course.classSection,
-      semester: course.semester,
-      status: course.status,
-    })
-    .from(course)
-    .where(eq(course.teacherId, u.id));
-
-  const lectureCounts = await db
-    .select({ courseId: lecture.courseId, count: sql<number>`count(*)` })
-    .from(lecture)
-    .groupBy(lecture.courseId);
-
-  const countMap: Record<string, number> = {};
-  for (const lc of lectureCounts) countMap[lc.courseId] = Number(lc.count);
-
-  return NextResponse.json({
-    courses: courses.map((c) => ({ ...c, lectureCount: countMap[c.id] ?? 0 })),
-  });
+  const courses = await listCoursesForTeacher(u.id);
+  return NextResponse.json({ courses });
 }
 
 export async function POST(req: Request) {
@@ -47,9 +32,18 @@ export async function POST(req: Request) {
   }
   const u = session.user as User;
 
-  const { name, code, academicYear, classSection, semester } = await req.json();
-  if (!name || !academicYear || !semester) {
-    return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+  const { name, code, academicYear, classSection, semester, specialization } = await req.json();
+  if (!name || !isAcademicYear(academicYear) || !isSemester(semester)) {
+    return NextResponse.json({ error: "الحقول المطلوبة مفقودة أو غير صالحة" }, { status: 400 });
+  }
+  if (classSection && !isClassSection(classSection)) {
+    return NextResponse.json({ error: "الشعبة غير صالحة" }, { status: 400 });
+  }
+  if (requiresSpecialization(academicYear) && !isSpecialization(specialization)) {
+    return NextResponse.json({ error: "التخصص مطلوب لهذه السنة الدراسية" }, { status: 400 });
+  }
+  if (specialization && !isSpecialization(specialization)) {
+    return NextResponse.json({ error: "التخصص غير صالح" }, { status: 400 });
   }
 
   const now = new Date();
@@ -60,6 +54,7 @@ export async function POST(req: Request) {
     code: code || null,
     academicYear,
     classSection: classSection || null,
+    specialization: specialization || null,
     semester,
     teacherId: u.id,
     status: "active",

@@ -49,18 +49,23 @@ const ID = {
   // Users
   uAdmin:      "seed-user-admin-0000000000001",
   uSupervisor: "seed-user-supvr-0000000000001",
+  uSupervisor5: "seed-user-supvr-0000000000002",
   uTeacher:    "seed-user-teach-0000000000001",
   uAssistant:  "seed-user-asst--0000000000001",
   uStudent:    "seed-user-stdnt-0000000000001",
+  uStudent5:   "seed-user-stdnt-0000000000002",
   // Accounts
   aAdmin:      "seed-acct-admin-0000000000001",
   aSupervisor: "seed-acct-supvr-0000000000001",
+  aSupervisor5: "seed-acct-supvr-0000000000002",
   aTeacher:    "seed-acct-teach-0000000000001",
   aAssistant:  "seed-acct-asst--0000000000001",
   aStudent:    "seed-acct-stdnt-0000000000001",
+  aStudent5:   "seed-acct-stdnt-0000000000002",
   // Courses
   course1:     "seed-course-prog2-000000000001",  // برمجة 2
   course2:     "seed-course-db----000000000001",  // قواعد بيانات
+  course3:     "seed-course-grad-000000000001",   // مشروع التخرج (year 5, software)
   // Course assistant assignment
   ca1:         "seed-ca-prog2-asst-00000000001",
   // Lectures
@@ -76,10 +81,12 @@ const ID = {
   ann2:        "seed-ann-supvr-000000000000001",
   // Requests
   req1:        "seed-req-stdnt-000000000000001",
+  reqHist1:    "seed-req-hist--000000000000001",
   // Schedule entries
   sch1:        "seed-sch-sun-prog2-0000000001",
   sch2:        "seed-sch-mon-db----0000000001",
   sch3:        "seed-sch-tue-prog2-0000000001",
+  sch4:        "seed-sch-wed-grad--0000000001",
   // Availability
   avl1:        "seed-avl-teach-sun-000000001",
   avl2:        "seed-avl-teach-mon-000000001",
@@ -105,7 +112,7 @@ const due2 = now + 45 * 24 * 60 * 60;
 const insertUser = db.prepare(`
   INSERT OR IGNORE INTO user
     (id, name, email, email_verified, role,
-     student_id, academic_year, major, class_section, department,
+     student_id, academic_year, class_section, specialization, department,
      created_at, updated_at)
   VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
 `);
@@ -118,8 +125,8 @@ const insertAccount = db.prepare(`
 
 const insertCourse = db.prepare(`
   INSERT OR IGNORE INTO course
-    (id, name, code, academic_year, semester, class_section, teacher_id, status, created_at, updated_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+    (id, name, code, academic_year, semester, class_section, specialization, teacher_id, status, created_at, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
 `);
 
 const insertCourseAssistant = db.prepare(`
@@ -142,23 +149,29 @@ const insertAssignment = db.prepare(`
 const insertAnnouncement = db.prepare(`
   INSERT OR IGNORE INTO announcement
     (id, title, content, author_id, author_role,
-     target_type, target_year, target_section, target_course_id, target_semester,
+     target_type, target_year, target_section, target_course_id, target_semester, target_specialization,
      created_at, updated_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `);
 
 const insertRequest = db.prepare(`
   INSERT OR IGNORE INTO request
     (id, student_id, supervisor_id, category, type, fields_json, status,
-     response_message, created_at, updated_at)
-  VALUES (?, ?, ?, ?, ?, ?, 'new', NULL, ?, ?)
+     response_message, academic_year, class_section, specialization, created_at, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?, 'new', NULL, ?, ?, ?, ?, ?)
+`);
+
+const insertRequestHistory = db.prepare(`
+  INSERT OR IGNORE INTO request_status_history
+    (id, request_id, status, note, changed_by, created_at)
+  VALUES (?, ?, 'new', NULL, ?, ?)
 `);
 
 const insertScheduleEntry = db.prepare(`
   INSERT OR IGNORE INTO schedule_entry
-    (id, academic_year, semester, class_section, day_of_week,
+    (id, academic_year, semester, class_section, specialization, day_of_week,
      start_time, end_time, course_id, teacher_id, assistant_id, room, created_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `);
 
 const insertAvailability = db.prepare(`
@@ -177,16 +190,18 @@ const insertNotification = db.prepare(`
 console.log("\nSeeding users…\n");
 
 const USERS = [
-  { id: ID.uAdmin,      acctId: ID.aAdmin,      name: "Admin User",       email: "admin@test.com",      role: "admin",      studentId: null, year: null,  major: null, section: null, dept: null },
-  { id: ID.uSupervisor, acctId: ID.aSupervisor, name: "Supervisor User",  email: "supervisor@test.com", role: "supervisor", studentId: null, year: "2",   major: null, section: null, dept: null },
-  { id: ID.uTeacher,    acctId: ID.aTeacher,    name: "Teacher User",     email: "teacher@test.com",    role: "teacher",    studentId: null, year: null,  major: null, section: null, dept: "هندسة البرمجيات" },
-  { id: ID.uAssistant,  acctId: ID.aAssistant,  name: "Assistant User",   email: "assistant@test.com",  role: "assistant",  studentId: null, year: null,  major: null, section: null, dept: "هندسة البرمجيات" },
-  { id: ID.uStudent,    acctId: ID.aStudent,    name: "Student User",     email: "student@test.com",    role: "student",    studentId: "2024001", year: "2", major: "", section: "1", dept: null },
+  { id: ID.uAdmin,      acctId: ID.aAdmin,      name: "Admin User",       email: "admin@test.com",      role: "admin",      studentId: null, year: null,  section: null, specialization: null,     dept: null },
+  { id: ID.uSupervisor, acctId: ID.aSupervisor, name: "Supervisor User",  email: "supervisor@test.com", role: "supervisor", studentId: null, year: "2",   section: null, specialization: null,     dept: null },
+  { id: ID.uSupervisor5, acctId: ID.aSupervisor5, name: "Supervisor Year5 Software", email: "supervisor5@test.com", role: "supervisor", studentId: null, year: "5", section: null, specialization: "software", dept: null },
+  { id: ID.uTeacher,    acctId: ID.aTeacher,    name: "Teacher User",     email: "teacher@test.com",    role: "teacher",    studentId: null, year: null,  section: null, specialization: null,     dept: "هندسة البرمجيات" },
+  { id: ID.uAssistant,  acctId: ID.aAssistant,  name: "Assistant User",   email: "assistant@test.com",  role: "assistant",  studentId: null, year: null,  section: null, specialization: null,     dept: "هندسة البرمجيات" },
+  { id: ID.uStudent,    acctId: ID.aStudent,    name: "Student User",     email: "student@test.com",    role: "student",    studentId: "2024001", year: "2", section: "A", specialization: null,     dept: null },
+  { id: ID.uStudent5,   acctId: ID.aStudent5,   name: "Student Year5",    email: "student5@test.com",   role: "student",    studentId: "2020001", year: "5", section: "A", specialization: "software", dept: null },
 ];
 
 for (const u of USERS) {
   const hash = await hashPassword(PASSWORD);
-  insertUser.run(u.id, u.name, u.email, u.role, u.studentId, u.year, u.major, u.section, u.dept, now, now);
+  insertUser.run(u.id, u.name, u.email, u.role, u.studentId, u.year, u.section, u.specialization, u.dept, now, now);
   insertAccount.run(u.acctId, u.id, u.id, hash, now, now);
   console.log(`  ✓  ${u.role.padEnd(12)}  ${u.email}`);
 }
@@ -195,11 +210,13 @@ for (const u of USERS) {
 
 console.log("\nSeeding courses…\n");
 
-insertCourse.run(ID.course1, "برمجة 2",          "CS201", "2", "1", "1", ID.uTeacher, now, now);
-insertCourse.run(ID.course2, "قواعد البيانات",   "CS202", "2", "1", "1", ID.uTeacher, now, now);
+insertCourse.run(ID.course1, "برمجة 2",          "CS201", "2", "1", "A", null,       ID.uTeacher, now, now);
+insertCourse.run(ID.course2, "قواعد البيانات",   "CS202", "2", "1", "A", null,       ID.uTeacher, now, now);
+insertCourse.run(ID.course3, "مشروع التخرج",     "CS501", "5", "1", "A", "software", ID.uTeacher, now, now);
 
 console.log("  ✓  برمجة 2  (CS201)");
 console.log("  ✓  قواعد البيانات  (CS202)");
+console.log("  ✓  مشروع التخرج  (CS501, year 5, software)");
 
 // Assign assistant to course 1
 insertCourseAssistant.run(ID.ca1, ID.course1, ID.uAssistant, now);
@@ -243,29 +260,26 @@ insertAnnouncement.run(
   ID.ann1,
   "إعلان هام بخصوص الامتحان العملي",
   "يُعلم الطلاب الكرام أنه سيتم إجراء امتحان عملي لمادة برمجة 2 يوم الخميس القادم في تمام الساعة العاشرة صباحاً. يرجى إحضار الحاسوب الشخصي.",
-  ID.uTeacher, "teacher", "year", "2",
+  ID.uTeacher, "teacher", "course", "2", "A", ID.course1, "1", null,
   now, now
 );
 insertAnnouncement.run(
   ID.ann2,
   "تنبيه لطلاب السنة الثانية",
   "يُذكَّر طلاب السنة الثانية بضرورة مراجعة المشرف الأكاديمي قبل نهاية الأسبوع الجاري للاطلاع على متطلبات الفصل الدراسي القادم.",
-  ID.uSupervisor, "supervisor", "year", "2",
+  ID.uSupervisor, "supervisor", "scope", "2", null, null, null, null,
   now, now
 );
 
-console.log("  ✓  2 announcements (teacher + supervisor)");
+console.log("  ✓  2 announcements (teacher → course-targeted, supervisor → year-targeted)");
 
 // ─── 6. Request ────────────────────────────────────────────────────────────────
 
 console.log("\nSeeding requests…\n");
 
 const sampleFields = JSON.stringify({
-  studentName: "Student User",
-  fatherName:  "User Father",
-  studentId:   "2024001",
-  currentYear: "السنة الثانية",
-  department:  "",
+  fatherName: "User Father",
+  department: "",
 });
 
 insertRequest.run(
@@ -273,10 +287,12 @@ insertRequest.run(
   ID.uStudent,
   ID.uSupervisor,
   "official_document",
-  "وثيقة الدوام",
+  "attendance-document",
   sampleFields,
+  "2", "A", null,
   now, now
 );
+insertRequestHistory.run(ID.reqHist1, ID.req1, ID.uStudent, now);
 
 console.log("  ✓  1 request (student → supervisor, وثيقة الدوام, status=new)");
 
@@ -284,11 +300,12 @@ console.log("  ✓  1 request (student → supervisor, وثيقة الدوام, 
 
 console.log("\nSeeding schedule entries…\n");
 
-insertScheduleEntry.run(ID.sch1, "2", "1", "1", "sunday",    "08:00", "10:00", ID.course1, ID.uTeacher,   ID.uAssistant, "قاعة 101", now);
-insertScheduleEntry.run(ID.sch2, "2", "1", "1", "monday",    "10:00", "12:00", ID.course2, ID.uTeacher,   null,          "قاعة 202", now);
-insertScheduleEntry.run(ID.sch3, "2", "1", "1", "tuesday",   "08:00", "10:00", ID.course1, ID.uTeacher,   ID.uAssistant, "قاعة 101", now);
+insertScheduleEntry.run(ID.sch1, "2", "1", "A", null,       "sunday",    "08:00", "10:00", ID.course1, ID.uTeacher, ID.uAssistant, "قاعة 101", now);
+insertScheduleEntry.run(ID.sch2, "2", "1", "A", null,       "monday",    "10:00", "12:00", ID.course2, ID.uTeacher, null,          "قاعة 202", now);
+insertScheduleEntry.run(ID.sch3, "2", "1", "A", null,       "tuesday",   "08:00", "10:00", ID.course1, ID.uTeacher, ID.uAssistant, "قاعة 101", now);
+insertScheduleEntry.run(ID.sch4, "5", "1", "A", "software", "wednesday", "08:00", "10:00", ID.course3, ID.uTeacher, null,          "قاعة 301", now);
 
-console.log("  ✓  3 schedule entries (Sun برمجة2, Mon DB, Tue برمجة2)");
+console.log("  ✓  4 schedule entries (Sun برمجة2, Mon DB, Tue برمجة2, Wed مشروع التخرج year 5)");
 
 // ─── 8. Availability ──────────────────────────────────────────────────────────
 
@@ -332,18 +349,21 @@ Done! Test accounts (password: ${PASSWORD})
 Role          Email                     Dashboard
 ────────────  ────────────────────────  ─────────────────────────
 admin         admin@test.com            /admin/dashboard
-supervisor    supervisor@test.com       /supervisor/dashboard
+supervisor    supervisor@test.com       /supervisor/dashboard  (year 2, general)
+supervisor    supervisor5@test.com      /supervisor/dashboard  (year 5, software)
 teacher       teacher@test.com          /teacher/dashboard
 assistant     assistant@test.com        /assistant/dashboard
 student       student@test.com          /student/dashboard
+student       student5@test.com         /student/dashboard  (year 5, software)
 
 Sample data inserted:
-  • 2 courses  (CS201 برمجة 2, CS202 قواعد البيانات) — year 2 semester 1 section 1
+  • 3 courses  (CS201 برمجة 2, CS202 قواعد البيانات — year 2 sem 1 section A;
+                CS501 مشروع التخرج — year 5 sem 1 section A, specialization software)
   • 4 lectures (2 per course)
   • 2 assignments with future due dates
   • 2 announcements (teacher + supervisor, targeting year 2)
   • 1 request   (student → supervisor, وثيقة الدوام, status=new)
-  • 3 schedule entries (Sun/Mon/Tue, year 2)
+  • 4 schedule entries (Sun/Mon/Tue year 2, Wed year 5)
   • 5 availability slots (teacher Sun/Mon/Tue, assistant Sun/Tue)
   • 2 notifications for student
 `);

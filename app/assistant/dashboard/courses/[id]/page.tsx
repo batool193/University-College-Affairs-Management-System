@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { FileText, ExternalLink, Download, Plus } from "lucide-react";
 import Link from "next/link";
+import { getAcademicYearLabel, getSemesterLabel, getClassSectionLabel } from "@/lib/academic";
 
 type Lecture = { id: string; title: string; description: string | null; fileUrl: string | null };
 type Material = { id: string; title: string; fileUrl: string };
@@ -43,7 +44,7 @@ export default function AssistantCourseDetailsPage() {
       <div>
         <h1 className="text-2xl font-bold text-teal-900">{course.name}</h1>
         <p className="text-gray-500 text-sm mt-1">
-          {course.academicYear}{course.classSection ? ` — ${course.classSection}` : ""} | الفصل {course.semester}
+          {getAcademicYearLabel(course.academicYear)}{course.classSection ? ` — ${getClassSectionLabel(course.classSection)}` : ""} | {getSemesterLabel(course.semester)}
           {course.code ? ` | ${course.code}` : ""}
         </p>
       </div>

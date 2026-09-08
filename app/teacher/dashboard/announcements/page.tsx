@@ -5,6 +5,18 @@ import Link from "next/link";
 import { Eye, Pencil, Trash2, Plus } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import type { AuthUser } from "@/lib/auth-client";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { toast } from "@/hooks/use-toast";
+import { describeAnnouncementAudience } from "@/lib/audience-display";
 
 type Announcement = {
   id: string;
@@ -12,6 +24,10 @@ type Announcement = {
   content: string;
   createdAt: string | null;
   targetType: string;
+  targetYear: string | null;
+  targetSection: string | null;
+  targetSemester: string | null;
+  targetSpecialization: string | null;
   targetCourseName: string | null;
 };
 
@@ -20,6 +36,8 @@ export default function AnnouncementsPage() {
   const user = session?.user as AuthUser | undefined;
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const load = () => {
     fetch("/api/teacher/announcements")
@@ -33,10 +51,21 @@ export default function AnnouncementsPage() {
     load();
   }, [user]);
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("هل أنت متأكد من حذف هذا الإعلان؟")) return;
-    await fetch(`/api/teacher/announcements/${id}`, { method: "DELETE" });
-    setAnnouncements((prev) => prev.filter((a) => a.id !== id));
+  const handleDelete = async () => {
+    if (!deletingId) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/teacher/announcements/${deletingId}`, { method: "DELETE" });
+      if (!res.ok) {
+        toast({ title: "تعذر حذف الإعلان", variant: "destructive" });
+        return;
+      }
+      setAnnouncements((prev) => prev.filter((a) => a.id !== deletingId));
+      toast({ title: "تم حذف الإعلان", variant: "success" });
+    } finally {
+      setDeleting(false);
+      setDeletingId(null);
+    }
   };
 
   return (
@@ -55,9 +84,7 @@ export default function AnnouncementsPage() {
               <p className="text-gray-700 mb-1 text-sm">
                 {a.content.length > 80 ? a.content.slice(0, 80) + "..." : a.content}
               </p>
-              {a.targetCourseName && (
-                <p className="text-xs text-blue-600 mb-1">المادة: {a.targetCourseName}</p>
-              )}
+              <p className="text-xs text-blue-600 mb-1">{describeAnnouncementAudience(a)}</p>
               <p className="text-gray-500 text-xs mb-3">
                 {a.createdAt ? new Date(a.createdAt).toLocaleDateString("ar-SY") : ""}
               </p>
@@ -68,7 +95,7 @@ export default function AnnouncementsPage() {
                 <Link href={`/teacher/dashboard/announcements/${a.id}/edit`} className="text-green-600 hover:text-green-800 flex items-center gap-1">
                   <Pencil size={16} /> تعديل
                 </Link>
-                <button onClick={() => handleDelete(a.id)} className="text-red-600 hover:text-red-800 flex items-center gap-1">
+                <button onClick={() => setDeletingId(a.id)} className="text-red-600 hover:text-red-800 flex items-center gap-1">
                   <Trash2 size={16} /> حذف
                 </button>
               </div>
@@ -83,6 +110,21 @@ export default function AnnouncementsPage() {
           إضافة إعلان جديد
         </Link>
       </div>
+
+      <AlertDialog open={!!deletingId} onOpenChange={(o) => { if (!o) setDeletingId(null); }}>
+        <AlertDialogContent dir="rtl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>تأكيد الحذف</AlertDialogTitle>
+            <AlertDialogDescription>هل أنت متأكد من حذف هذا الإعلان؟ لا يمكن التراجع عن هذا الإجراء.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex flex-row-reverse gap-2">
+            <AlertDialogCancel disabled={deleting}>إلغاء</AlertDialogCancel>
+            <AlertDialogAction disabled={deleting} onClick={handleDelete} className="bg-red-600 hover:bg-red-700 text-white">
+              {deleting ? "جاري الحذف..." : "حذف"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -33,6 +33,7 @@ export async function GET() {
       code: course.code,
       academicYear: course.academicYear,
       classSection: course.classSection,
+      specialization: course.specialization,
       semester: course.semester,
       status: course.status,
       teacherId: course.teacherId,

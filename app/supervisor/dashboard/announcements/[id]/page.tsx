@@ -4,6 +4,18 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Pencil, Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { toast } from "@/hooks/use-toast";
+import { describeAnnouncementAudience } from "@/lib/audience-display";
 
 type Announcement = {
   id: string;
@@ -14,10 +26,7 @@ type Announcement = {
   targetYear: string | null;
   targetSection: string | null;
   targetSemester: string | null;
-};
-
-const TARGET_LABELS: Record<string, string> = {
-  all: "الكل", year: "سنة دراسية", section: "شعبة", course: "مادة", semester: "فصل",
+  targetSpecialization: string | null;
 };
 
 export default function AnnouncementDetailsPage() {
@@ -25,6 +34,8 @@ export default function AnnouncementDetailsPage() {
   const router = useRouter();
   const [ann, setAnn] = useState<Announcement | null>(null);
   const [loading, setLoading] = useState(true);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -38,9 +49,18 @@ export default function AnnouncementDetailsPage() {
   }, [id, router]);
 
   const handleDelete = async () => {
-    if (!confirm("هل أنت متأكد من حذف هذا الإعلان؟")) return;
-    await fetch(`/api/supervisor/announcements/${id}`, { method: "DELETE" });
-    router.push("/supervisor/dashboard/announcements");
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/supervisor/announcements/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        toast({ title: "تعذر حذف الإعلان", variant: "destructive" });
+        return;
+      }
+      toast({ title: "تم حذف الإعلان", variant: "success" });
+      router.push("/supervisor/dashboard/announcements");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   if (loading) return <div dir="rtl" className="p-6 text-gray-500">جاري التحميل...</div>;
@@ -56,12 +76,7 @@ export default function AnnouncementDetailsPage() {
 
         <div className="text-sm text-gray-500 space-y-1 mb-6">
           <p>تاريخ النشر: {ann.createdAt ? new Date(ann.createdAt).toLocaleDateString("ar-SY") : "—"}</p>
-          <p>
-            الجمهور: {TARGET_LABELS[ann.targetType] ?? ann.targetType}
-            {ann.targetYear ? ` — ${ann.targetYear}` : ""}
-            {ann.targetSection ? ` — ${ann.targetSection}` : ""}
-            {ann.targetSemester ? ` — الفصل ${ann.targetSemester}` : ""}
-          </p>
+          <p>الجمهور: {describeAnnouncementAudience(ann)}</p>
         </div>
 
         <div className="flex gap-4">
@@ -72,13 +87,28 @@ export default function AnnouncementDetailsPage() {
             <Pencil size={18} /> تعديل الإعلان
           </Link>
           <button
-            onClick={handleDelete}
+            onClick={() => setConfirmingDelete(true)}
             className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700 transition"
           >
             <Trash2 size={18} /> حذف الإعلان
           </button>
         </div>
       </div>
+
+      <AlertDialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
+        <AlertDialogContent dir="rtl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>تأكيد الحذف</AlertDialogTitle>
+            <AlertDialogDescription>هل أنت متأكد من حذف هذا الإعلان؟ لا يمكن التراجع عن هذا الإجراء.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex flex-row-reverse gap-2">
+            <AlertDialogCancel disabled={deleting}>إلغاء</AlertDialogCancel>
+            <AlertDialogAction disabled={deleting} onClick={handleDelete} className="bg-red-600 hover:bg-red-700 text-white">
+              {deleting ? "جاري الحذف..." : "حذف"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

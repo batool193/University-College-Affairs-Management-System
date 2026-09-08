@@ -17,8 +17,8 @@ export interface AuthUser {
   role?: string;
   studentId?: string | null;
   academicYear?: string | null;
-  major?: string | null;
   classSection?: string | null;
+  specialization?: string | null;
   department?: string | null;
 }
 

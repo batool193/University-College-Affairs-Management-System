@@ -9,7 +9,7 @@ import {
   course,
 } from "@/lib/db/schema";
 import { eq, and, inArray } from "drizzle-orm";
-import { CURRENT_SEMESTER } from "@/lib/constants";
+import { getMatchingCourseIdsForStudent } from "@/lib/audience";
 
 function serializeDate(val: Date | number | null | undefined): string | null {
   if (!val) return null;
@@ -24,27 +24,20 @@ export async function GET() {
   }
   const u = session.user as User;
 
-  if (!u.academicYear || !u.classSection) {
+  const courseIds = await getMatchingCourseIdsForStudent({
+    academicYear: u.academicYear,
+    classSection: u.classSection,
+    specialization: u.specialization,
+  });
+  if (courseIds.length === 0) {
     return NextResponse.json({ assignments: [] });
   }
 
   const courses = await db
     .select({ id: course.id, name: course.name })
     .from(course)
-    .where(
-      and(
-        eq(course.academicYear, u.academicYear),
-        eq(course.classSection, u.classSection),
-        eq(course.semester, CURRENT_SEMESTER),
-        eq(course.status, "active")
-      )
-    );
+    .where(inArray(course.id, courseIds));
 
-  if (courses.length === 0) {
-    return NextResponse.json({ assignments: [] });
-  }
-
-  const courseIds = courses.map((c) => c.id);
   const courseMap: Record<string, string> = {};
   for (const c of courses) courseMap[c.id] = c.name;
 

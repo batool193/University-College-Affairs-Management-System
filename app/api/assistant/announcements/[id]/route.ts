@@ -1,16 +1,7 @@
-﻿import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import type { User } from "@/lib/auth";
-import { db } from "@/lib/db";
-import { announcement } from "@/lib/db/schema";
-import { eq, and } from "drizzle-orm";
-
-function serializeDate(val: Date | number | null | undefined): string | null {
-  if (!val) return null;
-  if (val instanceof Date) return val.toISOString();
-  return new Date((val as number) * 1000).toISOString();
-}
+import { deleteAnnouncement, getAnnouncementForAuthor, updateAnnouncement } from "@/lib/announcements-service";
 
 export async function GET(
   _req: Request,
@@ -18,20 +9,14 @@ export async function GET(
 ) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user || (session.user as User).role !== "assistant") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   const u = session.user as User;
   const { id } = await params;
 
-  const [a] = await db
-    .select()
-    .from(announcement)
-    .where(and(eq(announcement.id, id), eq(announcement.authorId, u.id)));
-  if (!a) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-  return NextResponse.json({
-    announcement: { ...a, createdAt: serializeDate(a.createdAt), updatedAt: serializeDate(a.updatedAt) },
-  });
+  const result = await getAnnouncementForAuthor({ id: u.id, role: "assistant" }, id);
+  if (!result.ok) return Response.json({ error: result.error }, { status: result.status });
+  return Response.json({ announcement: result.data });
 }
 
 export async function PUT(
@@ -40,27 +25,15 @@ export async function PUT(
 ) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user || (session.user as User).role !== "assistant") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   const u = session.user as User;
   const { id } = await params;
 
-  const [a] = await db.select({ id: announcement.id }).from(announcement).where(and(eq(announcement.id, id), eq(announcement.authorId, u.id)));
-  if (!a) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-  const { title, content, targetType, targetYear, targetSection, targetCourseId, targetSemester } = await req.json();
-  const now = new Date();
-  await db.update(announcement).set({
-    title, content,
-    targetType: targetType ?? "all",
-    targetYear: targetYear || null,
-    targetSection: targetSection || null,
-    targetCourseId: targetCourseId || null,
-    targetSemester: targetSemester || null,
-    updatedAt: now,
-  }).where(eq(announcement.id, id));
-
-  return NextResponse.json({ ok: true });
+  const body = await req.json();
+  const result = await updateAnnouncement({ id: u.id, role: "assistant" }, id, body);
+  if (!result.ok) return Response.json({ error: result.error }, { status: result.status });
+  return Response.json(result.data);
 }
 
 export async function DELETE(
@@ -69,14 +42,12 @@ export async function DELETE(
 ) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user || (session.user as User).role !== "assistant") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   const u = session.user as User;
   const { id } = await params;
 
-  const [a] = await db.select({ id: announcement.id }).from(announcement).where(and(eq(announcement.id, id), eq(announcement.authorId, u.id)));
-  if (!a) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-  await db.delete(announcement).where(eq(announcement.id, id));
-  return NextResponse.json({ ok: true });
+  const result = await deleteAnnouncement({ id: u.id, role: "assistant" }, id);
+  if (!result.ok) return Response.json({ error: result.error }, { status: result.status });
+  return Response.json(result.data);
 }

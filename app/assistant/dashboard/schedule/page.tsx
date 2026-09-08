@@ -1,72 +1,70 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { PageHeader } from "@/components/shared/page-header";
+import { Timetable, type TimetableEntry } from "@/components/schedule/timetable";
 import { authClient } from "@/lib/auth-client";
 import type { AuthUser } from "@/lib/auth-client";
 import { DAY_LABELS_AR } from "@/lib/constants";
 
-type ScheduleEntry = {
-  id: string;
-  dayOfWeek: string;
-  dayName: string;
-  startTime: string;
-  endTime: string;
-  room: string | null;
-  academicYear: string;
-  classSection: string;
-  courseName: string | null;
-};
+const DAY_KEYS = ["sunday", "monday", "tuesday", "wednesday", "thursday"] as const;
 
 export default function AssistantSchedulePage() {
   const { data: session } = authClient.useSession();
   const user = session?.user as AuthUser | undefined;
-  const [schedule, setSchedule] = useState<ScheduleEntry[]>([]);
+  const [mode, setMode] = useState<"week" | "day">("week");
+  const [selectedDay, setSelectedDay] = useState("sunday");
+  const [entries, setEntries] = useState<TimetableEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!user) return;
     fetch("/api/assistant/schedule")
       .then((r) => r.json())
-      .then((d) => setSchedule(d.schedule ?? []))
+      .then((d) => setEntries(d.entries ?? []))
       .finally(() => setLoading(false));
   }, [user]);
 
-  const ORDERED_DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday"];
-  const days: Record<string, ScheduleEntry[]> = {};
-  for (const entry of schedule) {
-    if (!days[entry.dayOfWeek]) days[entry.dayOfWeek] = [];
-    days[entry.dayOfWeek].push(entry);
-  }
-
   return (
     <div dir="rtl" className="space-y-6">
-      <h1 className="text-2xl font-bold text-teal-900">جدولي الدراسي</h1>
+      <PageHeader title="جدولي الدراسي" description="جدول مهامك كمعيد للفصل الدراسي الحالي" size="md" color="teal" />
+
+      <div className="flex flex-wrap gap-3">
+        <Select value={mode} onValueChange={(v) => setMode(v as "week" | "day")}>
+          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="week">الجدول الأسبوعي</SelectItem>
+            <SelectItem value="day">الجدول اليومي</SelectItem>
+          </SelectContent>
+        </Select>
+
+        {mode === "day" && (
+          <Select value={selectedDay} onValueChange={setSelectedDay}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {DAY_KEYS.map((dk) => (
+                <SelectItem key={dk} value={dk}>{DAY_LABELS_AR[dk]}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </div>
 
       {loading ? (
-        <p className="text-gray-500 text-sm">جاري التحميل...</p>
-      ) : schedule.length === 0 ? (
-        <div className="bg-white border shadow rounded-lg p-5 text-center">
-          <p className="text-gray-600">لا يوجد جدول دراسي مسجل لك حالياً.</p>
-          <p className="text-gray-500 text-sm mt-2">يتم تعيين الجدول من قِبل الإدارة.</p>
+        <div className="space-y-3">
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-64 w-full" />
         </div>
       ) : (
-        <div className="space-y-6">
-          {ORDERED_DAYS.filter((dk) => days[dk]?.length).map((dk) => (
-            <div key={dk} className="bg-white border shadow rounded-lg p-5">
-              <h2 className="text-xl font-semibold mb-3 text-teal-800">{DAY_LABELS_AR[dk]}</h2>
-              <div className="space-y-3">
-                {days[dk].map((item) => (
-                  <div key={item.id} className="border rounded-lg p-4 shadow-sm hover:shadow transition">
-                    <p><span className="font-medium">الوقت:</span> {item.startTime} – {item.endTime}</p>
-                    <p><span className="font-medium">المادة:</span> {item.courseName ?? "—"}</p>
-                    <p><span className="font-medium">السنة / الشعبة:</span> {item.academicYear} — {item.classSection}</p>
-                    {item.room && <p><span className="font-medium">القاعة:</span> {item.room}</p>}
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+        <Timetable
+          entries={entries}
+          view={mode}
+          selectedDay={selectedDay}
+          columns={{ room: true, scope: true }}
+          emptyMessage="لا يوجد جدول دراسي مسجل لك حالياً. يتم تعيين الجدول من قِبل الإدارة."
+        />
       )}
     </div>
   );
